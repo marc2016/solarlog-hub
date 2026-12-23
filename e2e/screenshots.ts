@@ -57,6 +57,18 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
     }),
     series: [],
   };
+  const kwh = today / 1000;
+  inst.plant = { feedInTariff: 8.11, cost: 14_900, commissionedOn: "2021-04-12", peakPower: 9.8 };
+  api.revenue[inst.id] = {
+    today: kwh * 0.0811,
+    month: kwh * 1.7 * 20 * 0.0811,
+    year: kwh * 1.2 * 165 * 0.0811,
+    total: 47_300 * 0.0811,
+    since: "2021-04-12",
+    incomplete: false,
+    estimated: false,
+    payback: { cost: 14_900, share: (47_300 * 0.0811) / 14_900, expectedOn: "2041-05-20" },
+  };
   Object.assign(api.status[inst.id] as object, {
     lastSuccessAt: iso(NOW.getTime()),
     nextRunAt: iso(NOW.getTime() + 10 * MINUTE),

@@ -4,6 +4,7 @@ import { api, ApiError, type FieldErrors, type Installation, type TestResult } f
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { Field, Notice } from "../components/Field.tsx";
 import { BackIcon, PlugIcon } from "../components/Icons.tsx";
+import { EMPTY_PLANT, PlantFields, plantState, type PlantState } from "../components/PlantFields.tsx";
 import { SecretInput, secretPayload, type SecretState } from "../components/SecretInput.tsx";
 
 interface FormState {
@@ -16,6 +17,7 @@ interface FormState {
   username: string;
   password: SecretState;
   directory: string;
+  plant: PlantState;
 }
 
 const EMPTY: FormState = {
@@ -28,6 +30,7 @@ const EMPTY: FormState = {
   username: "",
   password: { mode: "set", value: "" },
   directory: "/",
+  plant: EMPTY_PLANT,
 };
 
 function fromInstallation(i: Installation): FormState {
@@ -42,6 +45,7 @@ function fromInstallation(i: Installation): FormState {
     username: s.type === "ftp" ? s.username : "",
     password: s.type === "ftp" && s.passwordSet ? { mode: "keep" } : { mode: "set", value: "" },
     directory: s.directory,
+    plant: plantState(i.plant),
   };
 }
 
@@ -95,6 +99,7 @@ export function InstallationForm() {
       enabled: form.enabled,
       intervalSeconds: form.intervalSeconds,
       source: sourcePayload(form),
+      plant: form.plant,
     };
     try {
       const saved = editing
@@ -298,6 +303,13 @@ export function InstallationForm() {
             )}
           </div>
         </fieldset>
+
+        <PlantFields
+          value={form.plant}
+          errors={errors}
+          open={original?.plant !== undefined}
+          onChange={(v) => set("plant", v)}
+        />
 
         <div className="form-actions">
           <div className="actions">

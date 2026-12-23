@@ -5,6 +5,7 @@ import {
   CONFIG_VERSION,
   isObject,
   parseList,
+  parseStoredConfig,
   ValidationError,
   type DatabaseConfig,
   type StoredConfig,
@@ -43,8 +44,16 @@ export function databaseFromInflux(
   }
 }
 
-/** Converts the config file of solarlog-exporter 2 (version 1). Throws when it is invalid. */
-export function upgradeExporterConfig(raw: Record<string, unknown>, notices: string[]): StoredConfig {
+/** Converts a config file of an older version. Throws when it is invalid or not older. */
+export function upgradeConfig(raw: Record<string, unknown>, notices: string[]): StoredConfig {
+  if (raw.version === 1) return upgradeExporterConfig(raw, notices);
+  // Version 3 only adds the optional plant facts.
+  if (raw.version === 2) return parseStoredConfig({ ...raw, version: CONFIG_VERSION });
+  throw new Error(`unsupported config version ${JSON.stringify(raw.version)}`);
+}
+
+/** Version 1 was written by solarlog-exporter 2. */
+function upgradeExporterConfig(raw: Record<string, unknown>, notices: string[]): StoredConfig {
   if (!isObject(raw.influx)) throw new Error("influx section missing");
   const installations = parseList(raw.installations, "installations", buildInstallation);
   const database = databaseFromInflux(raw.influx, "solarlog-exporter", notices);

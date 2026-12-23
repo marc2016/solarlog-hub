@@ -39,12 +39,23 @@ export type PublicSource =
   | { type: "ftp"; host: string; port: number; username: string; directory: string; passwordSet: boolean }
   | { type: "local"; directory: string };
 
+/** Optional facts about a plant (see src/config/plant.ts). */
+export interface Plant {
+  peakPower?: number;
+  commissionedOn?: string;
+  feedInTariff?: number;
+  electricityPrice?: number;
+  selfConsumption?: number;
+  cost?: number;
+}
+
 export interface Installation {
   id: string;
   name: string;
   enabled: boolean;
   intervalSeconds: number;
   source: PublicSource;
+  plant?: Plant;
   warning?: string;
 }
 
@@ -127,6 +138,17 @@ export interface DailyYield {
   days: number;
   total: [string, number][];
   series: Series[];
+}
+
+export interface Revenue {
+  today: number;
+  month: number;
+  year: number;
+  total: number;
+  since: string | null;
+  incomplete: boolean;
+  estimated: boolean;
+  payback: { cost: number; share: number; expectedOn: string | null } | null;
 }
 
 export type TestResult =

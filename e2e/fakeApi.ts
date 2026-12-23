@@ -7,6 +7,7 @@ export interface FakeInstallation {
   enabled: boolean;
   intervalSeconds: number;
   source: Record<string, unknown>;
+  plant?: Record<string, unknown>;
 }
 
 export interface FakeDatabase {
@@ -58,6 +59,7 @@ export class FakeApi {
   live: Record<string, unknown> = {};
   power: Record<string, unknown> = {};
   yieldData: Record<string, unknown> = {};
+  revenue: Record<string, unknown> = {};
   calls: { method: string; path: string; body: unknown }[] = [];
   private overrides = new Map<string, Handler>();
 
@@ -193,6 +195,8 @@ export class FakeApi {
         );
       case "yield":
         return this.yieldData[id] ?? { days: 30, total: [], series: [] };
+      case "revenue":
+        return { revenue: this.revenue[id] ?? null };
       default:
         return undefined;
     }

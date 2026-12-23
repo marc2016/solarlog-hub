@@ -32,6 +32,7 @@ Vorhandene Daten und Einstellungen lassen sich übernehmen.
 ![Übersicht mit zwei Anlagen, aktueller Leistung und Tagesertrag](docs/ui-overview.png)
 
 **Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
+Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu.
 
 ![Anlagenseite mit Leistungskurve, Tageserträgen und Wechselrichtern](docs/ui-detail.png)
 

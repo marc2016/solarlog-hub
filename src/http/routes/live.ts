@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ConfigStore } from "../../config/store.ts";
 import { liveDatabase, type LiveData } from "../../live.ts";
+import { computeRevenue } from "../../revenue.ts";
 
 type Req = { Params: { id: string }; Querystring: Record<string, string | undefined> };
 
@@ -17,7 +18,7 @@ export function registerLiveRoutes(app: FastifyInstance, store: ConfigStore, liv
       void reply.code(502).send({ error: "Es ist keine Datenbank eingerichtet" });
       return null;
     }
-    return { system: installation.name, database };
+    return { system: installation.name, plant: installation.plant, database };
   };
   const upstream = (reply: FastifyReply, err: unknown) =>
     reply.code(502).send({
@@ -56,6 +57,19 @@ export function registerLiveRoutes(app: FastifyInstance, store: ConfigStore, liv
     if (!ctx) return reply;
     try {
       return await live.yield(ctx.database, ctx.system, days);
+    } catch (err) {
+      return upstream(reply, err);
+    }
+  });
+
+  /** Amounts from all stored daily yields; null until a feed-in tariff is entered. */
+  app.get<Req>("/api/installations/:id/revenue", async (request, reply) => {
+    const ctx = context(request.params.id, reply);
+    if (!ctx) return reply;
+    if (ctx.plant?.feedInTariff === undefined) return { revenue: null };
+    try {
+      const yields = await live.allYields(ctx.database, ctx.system);
+      return { revenue: computeRevenue(ctx.plant, yields, live.dayBounds(undefined)!.date) };
     } catch (err) {
       return upstream(reply, err);
     }

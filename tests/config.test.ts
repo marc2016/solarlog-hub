@@ -373,7 +373,7 @@ describe("upgrade from solarlog-exporter 2", () => {
     expect(notices.join("\n")).toContain("Upgraded");
     expect(notices.join("\n")).not.toContain("Geheim");
 
-    const again = await openConfig(dir, {}); // now version 2
+    const again = await openConfig(dir, {}); // now the current version
     expect(again.store.databases).toEqual(store.databases);
     expect(again.notices).toEqual([]);
   });

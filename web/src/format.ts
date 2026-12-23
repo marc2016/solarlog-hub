@@ -23,6 +23,18 @@ export function formatNumber(n: number, digits = 0): string {
   return nf(digits).format(n);
 }
 
+/** A number as typed into a form: decimal comma, no grouping. */
+export const formatDecimal = (n: number) =>
+  new Intl.NumberFormat("de-DE", { useGrouping: false, maximumFractionDigits: 6 }).format(n);
+
+export const formatMoney = (euros: number, digits = 2) => `${nf(digits).format(euros)} €`;
+
+/** "2031-06-04" -> "Juni 2031" */
+export const formatMonth = (isoDate: string) =>
+  new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  );
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "–";
   return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(

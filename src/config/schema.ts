@@ -1,5 +1,9 @@
 import { findDriver } from "../database/registry.ts";
 import type { DatabaseDriver, DatabaseSettings } from "../database/types.ts";
+import { buildPlant, type Plant } from "./plant.ts";
+import { isObject, type FieldErrors } from "./validation.ts";
+
+export { isObject, type FieldErrors };
 
 /**
  * Stored configuration: installations and databases, with validation that
@@ -25,6 +29,7 @@ export interface Installation {
   enabled: boolean;
   intervalSeconds: number;
   source: SourceConfig;
+  plant?: Plant;
 }
 
 /** One place the data is written to. `settings` holds the fields its driver describes. */
@@ -36,7 +41,7 @@ export interface DatabaseConfig {
   settings: DatabaseSettings;
 }
 
-export const CONFIG_VERSION = 2;
+export const CONFIG_VERSION = 3;
 
 export interface StoredConfig {
   version: typeof CONFIG_VERSION;
@@ -50,8 +55,6 @@ export const MIN_INTERVAL = 60;
 export const MAX_INTERVAL = 86_400;
 export const MAX_NAME_LENGTH = 64;
 
-export type FieldErrors = Record<string, string>;
-
 export class ValidationError extends Error {
   override name = "ValidationError";
   constructor(readonly fields: FieldErrors) {
@@ -63,8 +66,6 @@ export class ValidationError extends Error {
   }
 }
 
-export const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
 function buildName(
@@ -97,6 +98,8 @@ export interface InstallationInput {
   enabled?: unknown;
   intervalSeconds?: unknown;
   source?: unknown;
+  /** Left out = keep, otherwise replaces all plant facts. */
+  plant?: unknown;
 }
 
 /**
@@ -126,9 +129,10 @@ export function buildInstallation(
   }
 
   const source = buildSource(data.source, existing?.source, errors);
+  const plant = buildPlant(data.plant, existing?.plant, errors);
 
   if (Object.keys(errors).length > 0) throw new ValidationError(errors);
-  return { id, name, enabled, intervalSeconds, source: source! };
+  return { id, name, enabled, intervalSeconds, source: source!, ...(plant && { plant }) };
 }
 
 function buildSource(

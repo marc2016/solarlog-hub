@@ -13,11 +13,11 @@ import {
   type Installation,
   type StoredConfig,
 } from "./schema.ts";
-import { upgradeExporterConfig } from "./upgrade.ts";
+import { upgradeConfig } from "./upgrade.ts";
 
 export const CONFIG_FILE = "config.json";
-/** Untouched copy of a config file written by solarlog-exporter. */
-export const BACKUP_FILE = "config.v1.json";
+/** Untouched copy of a config file from before an upgrade; version 1 is solarlog-exporter. */
+export const backupFile = (version: number) => `config.v${version}.json`;
 
 export class ConfigFileError extends Error {
   override name = "ConfigFileError";
@@ -53,9 +53,8 @@ export class ConfigStore extends EventEmitter<ConfigEvents> {
   }
 
   /**
-   * Loads an existing config file. Invalid files are never overwritten. A file from
-   * solarlog-exporter (version 1) is upgraded after saving a copy of it; `notices`
-   * collects what was done.
+   * Loads an existing config file. Invalid files are never overwritten. A file of
+   * an older version is upgraded after saving a copy of it; `notices` collects what was done.
    */
   static async load(dataDir: string, notices: string[] = []): Promise<ConfigStore> {
     const path = join(dataDir, CONFIG_FILE);
@@ -68,12 +67,14 @@ export class ConfigStore extends EventEmitter<ConfigEvents> {
       throw new ConfigFileError(`Cannot read ${path}: ${err instanceof Error ? err.message : String(err)}`);
     }
     try {
-      if (!isObject(raw) || raw.version !== 1) return new ConfigStore(path, parseStoredConfig(raw));
-      const store = new ConfigStore(path, upgradeExporterConfig(raw, notices));
-      const backup = join(dataDir, BACKUP_FILE);
+      if (!isObject(raw) || typeof raw.version !== "number" || raw.version >= CONFIG_VERSION)
+        return new ConfigStore(path, parseStoredConfig(raw));
+      const store = new ConfigStore(path, upgradeConfig(raw, notices));
+      const backup = join(dataDir, backupFile(raw.version));
       await writeAtomically(backup, text);
       await store.persist(store.config);
-      notices.push(`Upgraded ${path} from solarlog-exporter. The original is kept as ${backup}.`);
+      const origin = raw.version === 1 ? "solarlog-exporter" : `config version ${raw.version}`;
+      notices.push(`Upgraded ${path} from ${origin}. The original is kept as ${backup}.`);
       return store;
     } catch (err) {
       throw new ConfigFileError(`Invalid ${path}: ${err instanceof Error ? err.message : String(err)}`);
