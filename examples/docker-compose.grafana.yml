@@ -1,0 +1,18 @@
+# Grafana als Ergänzung zur docker-compose.yml. Beide Dateien in denselben Ordner legen:
+#   docker compose -f docker-compose.yml -f docker-compose.grafana.yml up -d
+# Grafana läuft dann auf http://<host>:3000 (erste Anmeldung: admin / admin).
+# Datenquelle: InfluxDB, Abfragesprache Flux, URL http://influxdb:8086, dazu
+# Organisation, Bucket und Token aus .env.
+services:
+  grafana:
+    image: grafana/grafana
+    restart: unless-stopped
+    depends_on:
+      - influxdb
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  grafana-data:

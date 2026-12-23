@@ -1,0 +1,50 @@
+# Umstieg von solarlog-exporter auf Solarlog Hub, Anleitung: docs/migration.md
+#
+# Diese Datei ersetzt die docker-compose.yml des Exporters im SELBEN Ordner. Nur dann
+# findet Docker die vorhandenen Volumes wieder. Die .env bleibt, wie sie ist.
+#   docker compose up -d --remove-orphans
+services:
+  influxdb:
+    image: influxdb:2
+    restart: unless-stopped
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_USERNAME:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_PASSWORD:?INFLUXDB_PASSWORD in .env setzen}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-home}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-solarlog}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?INFLUXDB_TOKEN in .env setzen}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2 # Volume des Exporters
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  solarlog-hub:
+    image: ${HUB_IMAGE:-ghcr.io/marc2016/solarlog-hub:latest}
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    # Übergibt auch FTP_HOST, SOLAR_LOG_NAME usw. der Python-Version. Der Hub liest sie
+    # nur, wenn im Volume noch keine config.json liegt.
+    env_file: .env
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD in .env setzen}
+      DATA_DIR: /data
+      HTTP_PORT: "8080"
+      INFLUXDB_HOST: ${INFLUXDB_HOST:-influxdb}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-home}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-solarlog}
+    volumes:
+      - exporter-data:/data # Volume des Exporters mit Anlagen und Passwörtern
+      # Eigene Einträge des Exporters übernehmen, zum Beispiel:
+      # - /pfad/zu/den/dateien:/solarlog:ro
+
+volumes:
+  influxdb-data:
+  exporter-data:
