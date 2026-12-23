@@ -1,0 +1,12 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Solarlog Hub replaces solarlog-exporter. Points written to InfluxDB must stay identical
+  to those of the exporter (tests/golden), because dashboards and stored data depend on it.
+  The web interface is in German; code, specifications and logs are in English.
+  Every change belongs to a GitHub issue, see CONTRIBUTING.md.
+
+rules:
+  proposal:
+    - Name the GitHub issue as "Issue #<n>" in the first section
