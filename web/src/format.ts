@@ -29,6 +29,8 @@ export const formatDecimal = (n: number) =>
 
 export const formatMoney = (euros: number, digits = 2) => `${nf(digits).format(euros)} €`;
 
+export const formatYieldPerKwp = (kwh: number) => `${nf(2).format(kwh)} kWh/kWp`;
+
 /** "2031-06-04" -> "Juni 2031" */
 export const formatMonth = (isoDate: string) =>
   new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(

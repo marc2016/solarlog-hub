@@ -48,6 +48,10 @@ export interface Plant {
   electricityPrice?: number;
   selfConsumption?: number;
   cost?: number;
+  latitude?: number;
+  longitude?: number;
+  tilt?: number;
+  azimuth?: number;
 }
 
 export interface Installation {
@@ -152,6 +156,16 @@ export interface Revenue {
   incomplete: boolean;
   estimated: boolean;
   payback: { cost: number; share: number; expectedOn: string | null } | null;
+}
+
+/** Values in kWh per kWp and day (see src/comparison.ts). */
+export interface Comparison {
+  days: string[];
+  plants: { id: string; name: string; observed: boolean; values: (number | null)[] }[];
+  expected: (number | null)[] | null;
+  share: number | null;
+  normal: number | null;
+  errors: string[];
 }
 
 export type TestResult =

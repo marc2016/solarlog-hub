@@ -61,6 +61,7 @@ export class FakeApi {
   power: Record<string, unknown> = {};
   yieldData: Record<string, unknown> = {};
   revenue: Record<string, unknown> = {};
+  comparison: Record<string, unknown> = {};
   calls: { method: string; path: string; body: unknown }[] = [];
   private overrides = new Map<string, Handler>();
 
@@ -201,6 +202,8 @@ export class FakeApi {
         );
       case "yield":
         return this.yieldData[id] ?? { days: 30, total: [], series: [] };
+      case "comparison":
+        return { comparison: this.comparison[id] ?? null };
       case "revenue":
         return { revenue: this.revenue[id] ?? null };
       default:

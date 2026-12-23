@@ -32,7 +32,11 @@ Vorhandene Daten und Einstellungen lassen sich übernehmen.
 ![Übersicht mit zwei Anlagen, aktueller Leistung und Tagesertrag](docs/ui-overview.png)
 
 **Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
-Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu.
+Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu. Mit der Anlagenleistung
+vergleicht sie den Ertrag je kWp mit deinen anderen und den beobachteten Anlagen, mit Standort, Neigung und
+Ausrichtung auch mit dem erwarteten Ertrag. Dafür wird der Standort, auf etwa einen Kilometer gerundet, an
+[Open-Meteo](https://open-meteo.com/) (frei für private Nutzung) und [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/de/)
+gesendet. Ohne diese Angaben fragt der Hub dort nichts ab.
 
 ![Anlagenseite mit Leistungskurve, Tageserträgen und Wechselrichtern](docs/ui-detail.png)
 

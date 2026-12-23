@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { getDriver } from "../src/database/registry.ts";
 import { registerLiveRoutes } from "../src/http/routes/live.ts";
 import { LiveData } from "../src/live.ts";
+import { ReferenceData } from "../src/reference.ts";
 import type { PointData } from "../src/model.ts";
 import { importResult, influxInput, startTestApp, type TestApp } from "./appHelpers.ts";
 import { respondCsv, respondError, startInfluxStub, type InfluxStub } from "./influxStub.ts";
@@ -38,7 +39,7 @@ describe("live-data API (stubbed InfluxDB)", () => {
     liveData = new LiveData(Z, 60_000, fixedNow);
     t = await startTestApp(
       async () => importResult(),
-      (app, store) => registerLiveRoutes(app, store, liveData),
+      (app, store) => registerLiveRoutes(app, store, liveData, new ReferenceData(Z)),
     );
     await t.store.createDatabase(influxInput(stub.url));
     id = (

@@ -1,12 +1,19 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ConfigStore } from "../../config/store.ts";
+import { compare } from "../../comparison.ts";
 import { liveDatabase, type LiveData } from "../../live.ts";
+import type { ReferenceData } from "../../reference.ts";
 import { computeRevenue } from "../../revenue.ts";
 
 type Req = { Params: { id: string }; Querystring: Record<string, string | undefined> };
 
 /** Live values and chart series of an installation (specs/live-data). */
-export function registerLiveRoutes(app: FastifyInstance, store: ConfigStore, live: LiveData): void {
+export function registerLiveRoutes(
+  app: FastifyInstance,
+  store: ConfigStore,
+  live: LiveData,
+  reference: ReferenceData,
+): void {
   const context = (id: string, reply: FastifyReply) => {
     const installation = store.getInstallation(id);
     if (!installation) {
@@ -18,7 +25,7 @@ export function registerLiveRoutes(app: FastifyInstance, store: ConfigStore, liv
       void reply.code(502).send({ error: "Es ist keine Datenbank eingerichtet" });
       return null;
     }
-    return { system: installation.name, plant: installation.plant, database };
+    return { installation, system: installation.name, plant: installation.plant, database };
   };
   const upstream = (reply: FastifyReply, err: unknown) =>
     reply.code(502).send({
@@ -70,6 +77,18 @@ export function registerLiveRoutes(app: FastifyInstance, store: ConfigStore, liv
     try {
       const yields = await live.allYields(ctx.database, ctx.system);
       return { revenue: computeRevenue(ctx.plant, yields, live.dayBounds(undefined)!.date) };
+    } catch (err) {
+      return upstream(reply, err);
+    }
+  });
+
+  /** Yield per kWp next to other plants and expected values; null without the plant's power. */
+  app.get<Req>("/api/installations/:id/comparison", async (request, reply) => {
+    const ctx = context(request.params.id, reply);
+    if (!ctx) return reply;
+    try {
+      const { installation, database } = ctx;
+      return { comparison: await compare(installation, store.installations, database, live, reference) };
     } catch (err) {
       return upstream(reply, err);
     }

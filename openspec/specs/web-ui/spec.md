@@ -147,3 +147,10 @@ The overview SHALL show observed installations in their own section below the ow
 #### Scenario: One observed plant
 - **WHEN** `Nachbar` is marked as observed and `Hausdach` is not
 - **THEN** `Nachbar` appears under "Beobachtete Anlagen" and `Hausdach` above it
+
+### Requirement: Comparison section
+The installation page SHALL show the comparison as a chart and a table when the installation's power is known, and SHALL name the sources of the reference values. The form SHALL say that the rounded location is sent to these services.
+
+#### Scenario: No power entered
+- **WHEN** an installation has no installed power
+- **THEN** its page shows no comparison

@@ -7,6 +7,7 @@ import { openConfig } from "../src/config/open.ts";
 import { buildInstallation, CONFIG_VERSION, ValidationError } from "../src/config/schema.ts";
 import { registerLiveRoutes } from "../src/http/routes/live.ts";
 import { LiveData } from "../src/live.ts";
+import { ReferenceData } from "../src/reference.ts";
 import { computeRevenue, valuePerKwh } from "../src/revenue.ts";
 import { importResult, startTestApp, type TestApp } from "./appHelpers.ts";
 import { memoryConfig } from "./memoryDatabase.ts";
@@ -120,7 +121,7 @@ describe("GET /api/installations/:id/revenue", () => {
     );
     t = await startTestApp(
       async () => importResult(),
-      (app, store) => registerLiveRoutes(app, store, live),
+      (app, store) => registerLiveRoutes(app, store, live, new ReferenceData("Europe/Berlin")),
     );
   });
   afterEach(() => t.close());

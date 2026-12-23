@@ -12,6 +12,10 @@ export const EMPTY_PLANT: PlantState = {
   electricityPrice: "",
   selfConsumption: "",
   cost: "",
+  latitude: "",
+  longitude: "",
+  tilt: "",
+  azimuth: "",
 };
 
 export function plantState(plant: Plant | undefined): PlantState {
@@ -33,7 +37,10 @@ export function PlantFields(props: {
       <input
         id={key}
         type={key === "commissionedOn" ? "date" : "text"}
-        inputMode={key === "commissionedOn" ? undefined : "decimal"}
+        // Phones show no minus sign on the decimal keyboard.
+        inputMode={
+          ["commissionedOn", "latitude", "longitude", "azimuth"].includes(key) ? undefined : "decimal"
+        }
         autoComplete="off"
         value={value[key]}
         aria-invalid={errors[`plant.${key}`] ? true : undefined}
@@ -68,8 +75,20 @@ export function PlantFields(props: {
           )}
         </div>
         <div className="form-row">
-          {field("peakPower", "Anlagenleistung (kWp)")}
+          {field("peakPower", "Anlagenleistung (kWp)", "Für den Vergleich mit anderen Anlagen")}
           {field("commissionedOn", "Inbetriebnahme")}
+        </div>
+        <p className="muted">
+          Mit Standort, Neigung und Ausrichtung zeigt die Anlagenseite auch den erwarteten Ertrag. Dafür wird
+          der Standort, auf etwa einen Kilometer gerundet, an Open-Meteo und PVGIS gesendet.
+        </p>
+        <div className="form-row">
+          {field("latitude", "Breitengrad", "z. B. 51,34")}
+          {field("longitude", "Längengrad", "z. B. 9,48")}
+        </div>
+        <div className="form-row">
+          {field("tilt", "Neigung (Grad)", "0 = flach, 90 = senkrecht")}
+          {field("azimuth", "Ausrichtung (Grad)", "0 = Süden, -90 = Osten, 90 = Westen")}
         </div>
       </div>
     </details>

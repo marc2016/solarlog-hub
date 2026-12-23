@@ -15,6 +15,14 @@ export interface Plant {
   selfConsumption?: number;
   /** Purchase cost in euros. */
   cost?: number;
+  /** Degrees north. The site is only used for reference yields. */
+  latitude?: number;
+  /** Degrees east. */
+  longitude?: number;
+  /** Tilt of the modules in degrees, 0 = flat. */
+  tilt?: number;
+  /** Direction the modules face in degrees: 0 = south, -90 = east, 90 = west. */
+  azimuth?: number;
 }
 
 type NumberKey = Exclude<keyof Plant, "commissionedOn">;
@@ -25,6 +33,10 @@ const NUMBERS: Record<NumberKey, { min: number; max: number; message: string }> 
   electricityPrice: { min: 0, max: 200, message: "Strompreis muss zwischen 0 und 200 Cent liegen" },
   selfConsumption: { min: 0, max: 100, message: "Eigenverbrauch muss zwischen 0 und 100 % liegen" },
   cost: { min: 1, max: 1_000_000_000, message: "Kosten müssen mindestens 1 € betragen" },
+  latitude: { min: -90, max: 90, message: "Breitengrad muss zwischen -90 und 90 liegen" },
+  longitude: { min: -180, max: 180, message: "Längengrad muss zwischen -180 und 180 liegen" },
+  tilt: { min: 0, max: 90, message: "Neigung muss zwischen 0 und 90 Grad liegen" },
+  azimuth: { min: -180, max: 180, message: "Ausrichtung muss zwischen -180 und 180 Grad liegen" },
 };
 
 /**
@@ -47,7 +59,7 @@ export function buildPlant(
     NumberKey,
     (typeof NUMBERS)[NumberKey],
   ][]) {
-    const value = parseNumber(input[key]);
+    const value = parseNumber(input[key], max >= 1000);
     if (value === undefined) continue;
     if (value === "grouped") errors[`plant.${key}`] = "Bitte ohne Tausenderpunkt eingeben";
     else if (Number.isNaN(value)) errors[`plant.${key}`] = "Muss eine Zahl sein";
@@ -70,16 +82,21 @@ export function buildPlant(
     !failed("feedInTariff")
   )
     errors["plant.feedInTariff"] = "Für die Beträge wird die Vergütung gebraucht, notfalls 0";
+  const site = ["latitude", "longitude", "tilt", "azimuth"] as const;
+  if (site.some((key) => plant[key] !== undefined))
+    for (const key of [...site, "peakPower"] as const)
+      if (plant[key] === undefined && !failed(key))
+        errors[`plant.${key}`] = "Wird für den Vergleich gebraucht";
   return Object.keys(plant).length > 0 ? plant : undefined;
 }
 
-/** Accepts a decimal comma. "12.500" is refused: it could mean 12.5 or 12500. */
-function parseNumber(value: unknown): number | "grouped" | undefined {
+/** Accepts a decimal comma. "12.500" is refused where it could mean 12.5 or 12500. */
+function parseNumber(value: unknown, large: boolean): number | "grouped" | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
   if (typeof value !== "string") return NaN;
-  const text = value.trim();
+  const text = value.trim().replace("−", "-");
   if (!text) return undefined;
-  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(text)) return "grouped";
-  return /^\d+([.,]\d+)?$/.test(text) ? Number(text.replace(",", ".")) : NaN;
+  if (large && /^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(text)) return "grouped";
+  return /^-?\d+([.,]\d+)?$/.test(text) ? Number(text.replace(",", ".")) : NaN;
 }
