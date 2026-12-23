@@ -1,0 +1,110 @@
+import { InfluxDB, type QueryApi } from "@influxdata/influxdb-client";
+import { DateTime } from "luxon";
+import type { PointData } from "../../model.ts";
+import type {
+  Database,
+  DatabaseDriver,
+  DatabaseSettings,
+  InverterKey,
+  LatestRow,
+  ValueRow,
+} from "../types.ts";
+import { dailyYieldQuery, lastRecordQuery, latestQuery, powerQuery } from "./flux.ts";
+import { testInflux, type InfluxSettings } from "./test.ts";
+import { PointWriter, WRITE_OPTIONS } from "./writer.ts";
+
+const TIMEOUT_MS = 30_000;
+
+type Row = Record<string, unknown>;
+const num = (v: unknown) => Number(v ?? 0) || 0;
+const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+const time = (r: Row) => DateTime.fromISO(str(r._time), { zone: "utc" });
+const key = (r: Row): InverterKey => ({ inverter: str(r.inverter), group: str(r.group) });
+
+class InfluxDatabase implements Database {
+  private readonly client: InfluxDB;
+  private readonly queries: QueryApi;
+  private writer: PointWriter | undefined;
+
+  constructor(private readonly settings: InfluxSettings) {
+    this.client = new InfluxDB({
+      url: settings.url,
+      token: settings.token || undefined,
+      timeout: TIMEOUT_MS,
+    });
+    this.queries = this.client.getQueryApi(settings.org);
+  }
+
+  async lastRecord(system: string): Promise<DateTime | null> {
+    const [row] = await this.queries.collectRows<Row>(lastRecordQuery(this.settings.bucket, system));
+    if (!row) return null;
+    const last = time(row);
+    return last.isValid ? last : null;
+  }
+
+  async write(points: PointData[]): Promise<void> {
+    this.writer ??= new PointWriter(
+      this.client.getWriteApi(this.settings.org, this.settings.bucket, "s", WRITE_OPTIONS),
+    );
+    await this.writer.write(points);
+  }
+
+  async latest(system: string, since: DateTime): Promise<LatestRow[]> {
+    const rows = await this.queries.collectRows<Row>(latestQuery(this.settings.bucket, system, since));
+    const inverters = new Map<string, LatestRow>();
+    for (const r of rows) {
+      const k = key(r);
+      const id = JSON.stringify(k);
+      const entry = inverters.get(id) ?? { ...k, time: time(r), pac: 0, eday: 0, temperature: 0 };
+      if (time(r) > entry.time) entry.time = time(r);
+      if (r._field === "Pac") entry.pac = num(r._value);
+      else if (r._field === "Eday") entry.eday = num(r._value);
+      else if (r._field === "temperature") entry.temperature = num(r._value);
+      inverters.set(id, entry);
+    }
+    return [...inverters.values()];
+  }
+
+  power(system: string, start: DateTime, stop: DateTime): Promise<ValueRow[]> {
+    return this.values(powerQuery(this.settings.bucket, system, start, stop));
+  }
+
+  dailyYield(system: string, start: DateTime): Promise<ValueRow[]> {
+    return this.values(dailyYieldQuery(this.settings.bucket, system, start));
+  }
+
+  private async values(query: string): Promise<ValueRow[]> {
+    const rows = await this.queries.collectRows<Row>(query);
+    return rows.map((r) => ({ ...key(r), time: time(r), value: num(r._value) }));
+  }
+
+  async close(): Promise<void> {
+    await this.writer?.close();
+  }
+}
+
+const settingsOf = (s: DatabaseSettings): InfluxSettings => ({
+  url: s.url ?? "",
+  org: s.org ?? "",
+  bucket: s.bucket ?? "",
+  token: s.token ?? "",
+});
+
+export const influxdb2: DatabaseDriver = {
+  type: "influxdb2",
+  label: "InfluxDB 2",
+  fields: [
+    { key: "url", label: "URL", kind: "url", required: true, hint: "z. B. http://influxdb:8086" },
+    { key: "org", label: "Organisation", kind: "text", required: true },
+    { key: "bucket", label: "Bucket", kind: "text", required: true },
+    {
+      key: "token",
+      label: "API-Token",
+      kind: "secret",
+      required: false,
+      hint: "Braucht Lese- und Schreibrechte auf den Bucket.",
+    },
+  ],
+  test: (settings, signal) => testInflux(settingsOf(settings), signal),
+  open: (settings) => new InfluxDatabase(settingsOf(settings)),
+};

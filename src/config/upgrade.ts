@@ -1,0 +1,52 @@
+import { randomUUID } from "node:crypto";
+import {
+  buildDatabase,
+  buildInstallation,
+  CONFIG_VERSION,
+  isObject,
+  parseList,
+  ValidationError,
+  type DatabaseConfig,
+  type StoredConfig,
+} from "./schema.ts";
+
+/** Describes what is wrong without ever including a value, which could be a secret. */
+export const describeError = (err: unknown) =>
+  err instanceof ValidationError
+    ? Object.entries(err.fields)
+        .map(([field, message]) => `${field}: ${message}`)
+        .join("; ")
+    : String(err);
+
+/**
+ * Turns the single InfluxDB connection of older versions into a database entry.
+ * Returns undefined, with a notice, when it was never set up completely.
+ */
+export function databaseFromInflux(
+  influx: Record<string, unknown>,
+  origin: string,
+  notices: string[],
+): DatabaseConfig | undefined {
+  if (!["url", "org", "bucket", "token"].some((k) => influx[k])) return undefined;
+  try {
+    return buildDatabase(
+      { type: "influxdb2", name: "InfluxDB", settings: influx },
+      undefined,
+      [],
+      randomUUID(),
+    );
+  } catch (err) {
+    notices.push(
+      `InfluxDB settings from ${origin} are incomplete (${describeError(err)}). Add them in the web UI.`,
+    );
+    return undefined;
+  }
+}
+
+/** Converts the config file of solarlog-exporter 2 (version 1). Throws when it is invalid. */
+export function upgradeExporterConfig(raw: Record<string, unknown>, notices: string[]): StoredConfig {
+  if (!isObject(raw.influx)) throw new Error("influx section missing");
+  const installations = parseList(raw.installations, "installations", buildInstallation);
+  const database = databaseFromInflux(raw.influx, "solarlog-exporter", notices);
+  return { version: CONFIG_VERSION, databases: database ? [database] : [], installations };
+}

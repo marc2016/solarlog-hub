@@ -1,0 +1,40 @@
+import type { DateTime } from "luxon";
+import { MEASUREMENT_DAY, MEASUREMENT_MIN } from "../../model.ts";
+
+/** Escapes a value for use inside a Flux string literal. */
+export function fluxString(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$\{/g, "\\${")}"`;
+}
+
+const from = (bucket: string, range: string, measurement: string, system: string) =>
+  `from(bucket: ${fluxString(bucket)})
+  |> range(${range})
+  |> filter(fn: (r) => r._measurement == ${fluxString(measurement)} and r.system == ${fluxString(system)})`;
+
+const utc = (t: DateTime) => t.toUTC().toISO()!;
+
+export const lastRecordQuery = (bucket: string, system: string) =>
+  `${from(bucket, "start: 0", MEASUREMENT_MIN, system)}
+  |> filter(fn: (r) => r._field == "Pac")
+  |> last()
+  |> group()
+  |> sort(columns: ["_time"], desc: true)
+  |> limit(n: 1)
+  |> keep(columns: ["_time"])`;
+
+export const latestQuery = (bucket: string, system: string, since: DateTime) =>
+  `${from(bucket, `start: ${utc(since)}`, MEASUREMENT_MIN, system)}
+  |> filter(fn: (r) => r._field == "Pac" or r._field == "Eday" or r._field == "temperature")
+  |> last()
+  |> keep(columns: ["_time", "_field", "_value", "inverter", "group"])`;
+
+export const powerQuery = (bucket: string, system: string, start: DateTime, stop: DateTime) =>
+  `${from(bucket, `start: ${utc(start)}, stop: ${utc(stop)}`, MEASUREMENT_MIN, system)}
+  |> filter(fn: (r) => r._field == "Pac")
+  |> aggregateWindow(every: 10m, fn: mean, createEmpty: false, timeSrc: "_start")
+  |> keep(columns: ["_time", "_value", "inverter", "group"])`;
+
+export const dailyYieldQuery = (bucket: string, system: string, start: DateTime) =>
+  `${from(bucket, `start: ${utc(start)}`, MEASUREMENT_DAY, system)}
+  |> filter(fn: (r) => r._field == "Eday")
+  |> keep(columns: ["_time", "_value", "inverter", "group"])`;

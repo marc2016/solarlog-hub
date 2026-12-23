@@ -1,0 +1,144 @@
+import { DateTime } from "luxon";
+import type { DatabaseConfig } from "./config/schema.ts";
+import { getDriver } from "./database/registry.ts";
+import type { Database, InverterKey, ValueRow } from "./database/types.ts";
+
+export interface LiveInverter extends InverterKey {
+  time: string;
+  pac: number;
+  eday: number;
+  temperature: number;
+}
+export interface LiveValues {
+  dataTime: string | null;
+  totalPac: number;
+  totalEday: number;
+  inverters: LiveInverter[];
+}
+export interface Series extends InverterKey {
+  points: [string, number][];
+}
+export interface PowerCurve {
+  date: string;
+  series: Series[];
+}
+export interface DailyYield {
+  days: number;
+  total: [string, number][];
+  series: Series[];
+}
+
+const byKey = (a: InverterKey, b: InverterKey) =>
+  a.group.localeCompare(b.group) || a.inverter.localeCompare(b.inverter);
+const utcIso = (t: DateTime) => t.toUTC().toISO()!;
+
+/** The database live values are read from. */
+export const liveDatabase = (databases: DatabaseConfig[]): DatabaseConfig | undefined =>
+  databases.find((d) => d.enabled);
+
+/** Read-only queries for the web UI (specs/live-data), cached for 60 s. */
+export class LiveData {
+  private readonly cache = new Map<string, { expires: number; value: Promise<unknown>; system: string }>();
+
+  constructor(
+    private readonly zone: string,
+    private readonly cacheMs = 60_000,
+    private readonly now: () => DateTime = () => DateTime.now(),
+  ) {}
+
+  /** Drops cached answers for one installation, e.g. after an import wrote new data. */
+  invalidate(system: string): void {
+    for (const [k, v] of this.cache) if (v.system === system) this.cache.delete(k);
+  }
+
+  private cached<T>(key: string, system: string, load: () => Promise<T>): Promise<T> {
+    const t = Date.now();
+    const hit = this.cache.get(key);
+    if (hit && hit.expires > t) return hit.value as Promise<T>;
+    const value = load();
+    this.cache.set(key, { expires: t + this.cacheMs, value, system });
+    value.catch(() => this.cache.delete(key)); // do not cache failures
+    if (this.cache.size > 500) for (const [k, v] of this.cache) if (v.expires <= t) this.cache.delete(k);
+    return value;
+  }
+
+  /** Opens the database only when the answer is not cached. */
+  private query<T>(
+    database: DatabaseConfig,
+    key: string,
+    system: string,
+    load: (db: Database) => Promise<T>,
+  ): Promise<T> {
+    const source = JSON.stringify([database.id, database.settings]);
+    return this.cached(`${source}|${key}|${system}`, system, async () => {
+      const db = getDriver(database.type).open(database.settings);
+      try {
+        return await load(db);
+      } finally {
+        await db.close().catch(() => undefined);
+      }
+    });
+  }
+
+  live(database: DatabaseConfig, system: string): Promise<LiveValues> {
+    return this.query(database, "live", system, async (db) => {
+      const rows = await db.latest(system, this.now().minus({ hours: 24 }));
+      const inverters = rows.map((r) => ({ ...r, time: utcIso(r.time) })).sort(byKey);
+      return {
+        dataTime: inverters.reduce<string | null>(
+          (max, i) => (max === null || i.time > max ? i.time : max),
+          null,
+        ),
+        totalPac: inverters.reduce((s, i) => s + i.pac, 0),
+        totalEday: inverters.reduce((s, i) => s + i.eday, 0),
+        inverters,
+      };
+    });
+  }
+
+  /** Local day bounds; `date` is yyyy-MM-dd or undefined for today. Returns null for an invalid date. */
+  dayBounds(date: string | undefined): { date: string; start: DateTime; stop: DateTime } | null {
+    const day =
+      date === undefined
+        ? this.now().setZone(this.zone).startOf("day")
+        : DateTime.fromFormat(date, "yyyy-MM-dd", { zone: this.zone });
+    if (!day.isValid) return null;
+    const start = day.startOf("day");
+    return { date: start.toISODate()!, start, stop: start.plus({ days: 1 }).startOf("day") };
+  }
+
+  power(database: DatabaseConfig, system: string, date: string | undefined): Promise<PowerCurve> | null {
+    const bounds = this.dayBounds(date);
+    if (!bounds) return null;
+    return this.query(database, `power|${bounds.date}`, system, async (db) => ({
+      date: bounds.date,
+      series: groupSeries(await db.power(system, bounds.start, bounds.stop), utcIso),
+    }));
+  }
+
+  yield(database: DatabaseConfig, system: string, days: number): Promise<DailyYield> {
+    const today = this.now().setZone(this.zone).startOf("day");
+    const start = today.minus({ days: days - 1 });
+    return this.query(database, `yield|${days}|${today.toISODate()}`, system, async (db) => {
+      const series = groupSeries(await db.dailyYield(system, start), (t) =>
+        t.setZone(this.zone).toISODate()!,
+      );
+      const totals = new Map<string, number>();
+      for (const s of series) for (const [d, v] of s.points) totals.set(d, (totals.get(d) ?? 0) + v);
+      const total = [...totals.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+      return { days, total, series };
+    });
+  }
+}
+
+function groupSeries(rows: ValueRow[], label: (t: DateTime) => string): Series[] {
+  const map = new Map<string, Series>();
+  for (const { inverter, group, time, value } of rows) {
+    const k = JSON.stringify([group, inverter]);
+    const s = map.get(k) ?? { inverter, group, points: [] };
+    s.points.push([label(time), value]);
+    map.set(k, s);
+  }
+  for (const s of map.values()) s.points.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...map.values()].sort(byKey);
+}
