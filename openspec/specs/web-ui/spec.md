@@ -140,3 +140,10 @@ The installation form SHALL offer the plant facts in a section that is closed un
 #### Scenario: Payback
 - **WHEN** the plant earned 43 % of its cost of 12,500 euros
 - **THEN** the page shows a progress bar with "43 % von 12.500 € eingespielt"
+
+### Requirement: Observed plants in the overview
+The overview SHALL show observed installations in their own section below the own ones. Without observed installations the section SHALL NOT appear.
+
+#### Scenario: One observed plant
+- **WHEN** `Nachbar` is marked as observed and `Hausdach` is not
+- **THEN** `Nachbar` appears under "Beobachtete Anlagen" and `Hausdach` above it

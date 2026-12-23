@@ -1,15 +1,14 @@
 import type { SourceConfig } from "../config/schema.ts";
 import { invertersFromBaseVars } from "../model.ts";
 import { parseBaseVars } from "../parse/baseVars.ts";
-import { FtpSource } from "./ftp.ts";
-import { LocalSource } from "./local.ts";
+import { openSource } from "./open.ts";
 import type { Source } from "./types.ts";
 
 export type SourceTestResult =
   | { ok: true; baseVarsFound: boolean; inverters: number | null; files: number; message: string }
   | { ok: false; error: string };
 
-/** Logs in, lists the directory and looks for base_vars.js; never changes anything. */
+/** Connects, lists the directory and looks for base_vars.js; never changes anything. */
 export async function testSource(config: SourceConfig, timeoutMs = 15_000): Promise<SourceTestResult> {
   let source: Source | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -21,12 +20,12 @@ export async function testSource(config: SourceConfig, timeoutMs = 15_000): Prom
   });
   const attempt = (async (): Promise<SourceTestResult> => {
     try {
-      source =
-        config.type === "ftp"
-          ? await FtpSource.connect(config, timeoutMs)
-          : new LocalSource(config.directory);
+      source = await openSource(config, timeoutMs);
       const names = await source.list();
       if (!names.includes("base_vars.js")) {
+        // Any web server answers, so this address is simply wrong.
+        if (config.type === "http")
+          return { ok: false, error: `base_vars.js nicht gefunden unter ${config.url}` };
         return {
           ok: true,
           baseVarsFound: false,

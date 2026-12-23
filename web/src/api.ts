@@ -37,7 +37,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 
 export type PublicSource =
   | { type: "ftp"; host: string; port: number; username: string; directory: string; passwordSet: boolean }
-  | { type: "local"; directory: string };
+  | { type: "local"; directory: string }
+  | { type: "http"; url: string };
 
 /** Optional facts about a plant (see src/config/plant.ts). */
 export interface Plant {
@@ -56,6 +57,8 @@ export interface Installation {
   intervalSeconds: number;
   source: PublicSource;
   plant?: Plant;
+  /** Someone else's plant. */
+  observed?: true;
   warning?: string;
 }
 

@@ -8,6 +8,7 @@ export interface FakeInstallation {
   intervalSeconds: number;
   source: Record<string, unknown>;
   plant?: Record<string, unknown>;
+  observed?: boolean;
 }
 
 export interface FakeDatabase {
@@ -165,7 +166,12 @@ export class FakeApi {
     if (path === "/api/installations") {
       if (method === "POST") {
         const b = body as FakeInstallation;
-        return this.addInstallation({ name: b.name, enabled: b.enabled, source: b.source });
+        return this.addInstallation({
+          name: b.name,
+          enabled: b.enabled,
+          source: b.source,
+          observed: b.observed,
+        });
       }
       return this.installations;
     }

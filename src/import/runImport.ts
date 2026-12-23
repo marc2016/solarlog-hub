@@ -1,10 +1,10 @@
 import { DateTime } from "luxon";
-import type { DatabaseConfig, Installation } from "../config/schema.ts";
+import type { DatabaseConfig, Installation, SourceConfig } from "../config/schema.ts";
 import { getDriver } from "../database/registry.ts";
 import type { Logger } from "../log.ts";
 import { DataCollection } from "../parse/collect.ts";
-import { FtpSource } from "../source/ftp.ts";
-import { LocalSource } from "../source/local.ts";
+import { localDay } from "../parse/time.ts";
+import { openSource } from "../source/open.ts";
 import { selectFiles } from "../source/select.ts";
 import { SourceFileError, type Source } from "../source/types.ts";
 import { ImportTarget, type RetryOptions, type TargetResult } from "./target.ts";
@@ -21,7 +21,7 @@ export interface ImportOptions {
   /** Write to the databases after this many data files (default 50). */
   flushEveryFiles?: number;
   retry?: RetryOptions;
-  openSource?: (installation: Installation) => Promise<Source>;
+  openSource?: (source: SourceConfig) => Promise<Source>;
   /** Aborts waits between retries (used on shutdown). */
   signal?: AbortSignal;
 }
@@ -44,12 +44,6 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
 
 export class ImportError extends Error {
   override name = "ImportError";
-}
-
-export function openSource(installation: Installation): Promise<Source> {
-  const s = installation.source;
-  if (s.type === "local") return Promise.resolve(new LocalSource(s.directory));
-  return FtpSource.connect(s);
 }
 
 /**
@@ -100,7 +94,7 @@ async function importFiles(
   const lastRecord = DateTime.min(...working().map((t) => t.lastRecord))!;
   logger.debug(`Importing from ${lastRecord.toISO()} on`);
 
-  const source = await (opts.openSource ?? openSource)(installation);
+  const source = await (opts.openSource ?? openSource)(installation.source);
   try {
     const collection = DataCollection.fromBaseVars(await readBaseVars(source), zone, lastRecord);
     logger.debug(`${collection.inverters.length} inverters in base_vars.js`);
@@ -115,7 +109,11 @@ async function importFiles(
       if (points.length > 0) logger.debug(`${points.length} points written`);
     };
 
-    const { historyFiles, minuteFiles, todayFiles } = selectFiles(await source.list(), lastRecord, zone);
+    const names = await source.list({
+      from: localDay(lastRecord, zone),
+      to: localDay(DateTime.now(), zone),
+    });
+    const { historyFiles, minuteFiles, todayFiles } = selectFiles(names, lastRecord, zone);
     logger.debug(`${minuteFiles.length} minute files selected`);
 
     let filesRead = 0;

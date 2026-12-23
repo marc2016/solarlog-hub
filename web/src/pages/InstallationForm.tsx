@@ -11,7 +11,9 @@ interface FormState {
   name: string;
   enabled: boolean;
   intervalSeconds: string;
-  type: "ftp" | "local";
+  observed: boolean;
+  type: "ftp" | "http" | "local";
+  url: string;
   host: string;
   port: string;
   username: string;
@@ -24,7 +26,9 @@ const EMPTY: FormState = {
   name: "",
   enabled: true,
   intervalSeconds: "600",
+  observed: false,
   type: "ftp",
+  url: "",
   host: "",
   port: "21",
   username: "",
@@ -39,17 +43,20 @@ function fromInstallation(i: Installation): FormState {
     name: i.name,
     enabled: i.enabled,
     intervalSeconds: String(i.intervalSeconds),
+    observed: i.observed ?? false,
     type: s.type,
+    url: s.type === "http" ? s.url : "",
     host: s.type === "ftp" ? s.host : "",
     port: s.type === "ftp" ? String(s.port) : "21",
     username: s.type === "ftp" ? s.username : "",
     password: s.type === "ftp" && s.passwordSet ? { mode: "keep" } : { mode: "set", value: "" },
-    directory: s.directory,
+    directory: s.type === "http" ? "/" : s.directory,
     plant: plantState(i.plant),
   };
 }
 
 function sourcePayload(f: FormState) {
+  if (f.type === "http") return { type: "http", url: f.url };
   if (f.type === "local") return { type: "local", directory: f.directory };
   const password = secretPayload(f.password);
   return {
@@ -98,6 +105,7 @@ export function InstallationForm() {
       name: form.name,
       enabled: form.enabled,
       intervalSeconds: form.intervalSeconds,
+      observed: form.observed,
       source: sourcePayload(form),
       plant: form.plant,
     };
@@ -218,6 +226,7 @@ export function InstallationForm() {
               onChange={(e) => set("type", e.target.value as FormState["type"])}
             >
               <option value="ftp">FTP-Server des Solar-Log</option>
+              <option value="http">Webseite des Solar-Log</option>
               <option value="local">Lokales Verzeichnis</option>
             </select>
           </Field>
@@ -227,9 +236,17 @@ export function InstallationForm() {
           <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} />
           Automatisch importieren
         </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={form.observed}
+            onChange={(e) => set("observed", e.target.checked)}
+          />
+          Fremde Anlage, nur zur Beobachtung
+        </label>
 
         <fieldset>
-          <legend>{form.type === "ftp" ? "FTP-Zugang" : "Verzeichnis"}</legend>
+          <legend>{{ ftp: "FTP-Zugang", http: "Webseite", local: "Verzeichnis" }[form.type]}</legend>
           {form.type === "ftp" && (
             <>
               <div className="form-row">
@@ -276,20 +293,38 @@ export function InstallationForm() {
               </div>
             </>
           )}
-          <Field
-            id="directory"
-            label={form.type === "ftp" ? "Verzeichnis auf dem FTP-Server" : "Pfad im Container"}
-            error={err("source.directory")}
-            hint={form.type === "ftp" ? "Ordner mit base_vars.js, meist /" : "z. B. /solarlog"}
-          >
-            <input
+          {form.type === "http" ? (
+            <Field
+              id="url"
+              label="Adresse"
+              error={err("source.url")}
+              hint="Adresse der Seite, auf der die Anlage zu sehen ist. Sie muss die Dateien des Solar-Log enthalten, z. B. base_vars.js. Frag bei fremden Anlagen den Betreiber."
+            >
+              <input
+                id="url"
+                type="url"
+                placeholder="http://"
+                value={form.url}
+                aria-invalid={inv("source.url")}
+                onChange={(e) => set("url", e.target.value)}
+              />
+            </Field>
+          ) : (
+            <Field
               id="directory"
-              type="text"
-              value={form.directory}
-              aria-invalid={inv("source.directory")}
-              onChange={(e) => set("directory", e.target.value)}
-            />
-          </Field>
+              label={form.type === "ftp" ? "Verzeichnis auf dem FTP-Server" : "Pfad im Container"}
+              error={err("source.directory")}
+              hint={form.type === "ftp" ? "Ordner mit base_vars.js, meist /" : "z. B. /solarlog"}
+            >
+              <input
+                id="directory"
+                type="text"
+                value={form.directory}
+                aria-invalid={inv("source.directory")}
+                onChange={(e) => set("directory", e.target.value)}
+              />
+            </Field>
+          )}
           <div>
             <button type="button" className="btn" onClick={() => void test()} disabled={testing}>
               <PlugIcon /> {testing ? "Teste …" : "Verbindung testen"}

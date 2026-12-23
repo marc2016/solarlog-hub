@@ -47,8 +47,8 @@ export function databaseFromInflux(
 /** Converts a config file of an older version. Throws when it is invalid or not older. */
 export function upgradeConfig(raw: Record<string, unknown>, notices: string[]): StoredConfig {
   if (raw.version === 1) return upgradeExporterConfig(raw, notices);
-  // Version 3 only adds the optional plant facts.
-  if (raw.version === 2) return parseStoredConfig({ ...raw, version: CONFIG_VERSION });
+  // Version 3 added the optional plant facts, version 4 the source http and `observed`.
+  if (raw.version === 2 || raw.version === 3) return parseStoredConfig({ ...raw, version: CONFIG_VERSION });
   throw new Error(`unsupported config version ${JSON.stringify(raw.version)}`);
 }
 

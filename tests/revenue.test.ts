@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DateTime } from "luxon";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { openConfig } from "../src/config/open.ts";
-import { buildInstallation, ValidationError } from "../src/config/schema.ts";
+import { buildInstallation, CONFIG_VERSION, ValidationError } from "../src/config/schema.ts";
 import { registerLiveRoutes } from "../src/http/routes/live.ts";
 import { LiveData } from "../src/live.ts";
 import { computeRevenue, valuePerKwh } from "../src/revenue.ts";
@@ -165,7 +165,7 @@ test("a config of version 2 is upgraded with a backup", async () => {
   writeFileSync(join(dir, "config.json"), text);
   const { store, notices } = await openConfig(dir, {});
   expect(store.installations[0]).toEqual({ id: "a", enabled: true, intervalSeconds: 600, ...base });
-  expect(JSON.parse(readFileSync(join(dir, "config.json"), "utf8")).version).toBe(3);
+  expect(JSON.parse(readFileSync(join(dir, "config.json"), "utf8")).version).toBe(CONFIG_VERSION);
   expect(readFileSync(join(dir, "config.v2.json"), "utf8")).toBe(text);
   expect(notices.join()).toContain("config version 2");
 });

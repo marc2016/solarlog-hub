@@ -97,6 +97,9 @@ async function setup(page: Page) {
     { group: "West", peak: 3900 },
   ]);
   addPlant(api, "Scheune", "192.168.1.11", [{ group: "Süd", peak: 14_500 }]);
+  const neighbour = addPlant(api, "Nachbar", "", [{ group: "Ost", peak: 6800 }]);
+  neighbour.observed = true;
+  neighbour.source = { type: "http", url: "http://pv.example/" };
   await page.clock.setFixedTime(CLOCK);
   await api.install(page);
   return roof;
@@ -107,8 +110,8 @@ const file = (name: string) => `docs/ui-${name}.png`;
 test("overview", async ({ page }) => {
   await setup(page);
   await page.goto("/");
-  await page.getByText("Scheune").waitFor();
-  await page.screenshot({ path: file("overview"), clip: { x: 0, y: 0, width: 1200, height: 460 } });
+  await page.getByText("Nachbar", { exact: true }).waitFor();
+  await page.screenshot({ path: file("overview"), clip: { x: 0, y: 0, width: 1200, height: 750 } });
 });
 
 test("installation", async ({ page }) => {
