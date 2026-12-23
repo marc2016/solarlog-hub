@@ -82,3 +82,16 @@ test("refreshes every 30 s and pauses while hidden", async ({ page }) => {
   await page.clock.runFor(95_000);
   expect(api.count("GET", "/api/status")).toBe(before + 1);
 });
+
+test("the navigation fits on a phone", async ({ page }) => {
+  const api = new FakeApi();
+  const inst = api.addInstallation({ name: "Hausdach" });
+  await api.install(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/installations/${inst.id}`);
+  await expect(page.getByRole("button", { name: "Abmelden" })).toBeInViewport({ ratio: 1 });
+  const cut = await page.evaluate(() =>
+    [document.documentElement, document.querySelector(".nav")!].map((e) => e.scrollWidth - e.clientWidth),
+  );
+  expect(cut).toEqual([0, 0]);
+});

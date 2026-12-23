@@ -1,0 +1,132 @@
+import { type Page, test } from "@playwright/test";
+import { allDrivers } from "../src/database/registry.ts";
+import { FakeApi } from "./fakeApi.ts";
+
+// Not a test: writes docs/ui-*.png with made-up plants on a fixed summer day.
+const DAY = "2026-06-21";
+const NOW = new Date(`${DAY}T13:30:00+02:00`);
+/** What the browser takes for the current time, shortly after the last import. */
+const CLOCK = new Date(NOW.getTime() + 20_000);
+const MINUTE = 60_000;
+const START = new Date(`${DAY}T05:30:00+02:00`).getTime();
+const DAY_LENGTH = 16 * 60 * MINUTE;
+
+/** Power of one inverter in W: a sine over the day with a few clouds. */
+const power = (time: number, peak: number) => {
+  const x = (time - START) / DAY_LENGTH;
+  const clouds = 1 - 0.06 * (1 + Math.sin(x * 71)) * Math.abs(Math.sin(x * 23));
+  return Math.max(0, Math.round(peak * Math.sin(Math.PI * x) ** 1.4 * clouds));
+};
+
+const iso = (time: number) => new Date(time).toISOString();
+
+function addPlant(api: FakeApi, name: string, host: string, inverters: { group: string; peak: number }[]) {
+  const inst = api.addInstallation({
+    name,
+    source: { type: "ftp", host, port: 21, username: "solarlog", directory: "/", passwordSet: true },
+  });
+  const times: number[] = [];
+  for (let t = START; t <= NOW.getTime(); t += 5 * MINUTE) times.push(t);
+  const series = inverters.map(({ group, peak }, i) => ({
+    inverter: `WR ${i + 1}`,
+    group,
+    points: times.map((t) => [iso(t), power(t, peak)] as [string, number]),
+  }));
+  const eday = series.map((s) => Math.round(s.points.reduce((sum, [, w]) => sum + w / 12, 0)));
+  const today = eday.reduce((a, b) => a + b, 0);
+  api.live[inst.id] = {
+    dataTime: iso(NOW.getTime()),
+    totalPac: series.reduce((sum, s) => sum + s.points.at(-1)![1], 0),
+    totalEday: today,
+    inverters: series.map((s, i) => ({
+      inverter: s.inverter,
+      group: s.group,
+      time: iso(NOW.getTime()),
+      pac: s.points.at(-1)![1],
+      eday: eday[i],
+      temperature: 41 + i * 2,
+    })),
+  };
+  api.power[`${inst.id}|${DAY}`] = { date: DAY, series };
+  api.yieldData[inst.id] = {
+    days: 30,
+    total: Array.from({ length: 30 }, (_, i) => {
+      const date = iso(NOW.getTime() - (29 - i) * 24 * 60 * MINUTE).slice(0, 10);
+      const weather = 0.72 + 0.28 * Math.sin(i * 1.7) * Math.cos(i * 0.6);
+      return [date, i === 29 ? today : Math.round(today * 1.75 * weather)];
+    }),
+    series: [],
+  };
+  Object.assign(api.status[inst.id] as object, {
+    lastSuccessAt: iso(NOW.getTime()),
+    nextRunAt: iso(NOW.getTime() + 10 * MINUTE),
+    lastRun: {
+      startedAt: iso(NOW.getTime() - 4000),
+      finishedAt: iso(NOW.getTime()),
+      result: "success",
+      error: null,
+      filesRead: 2,
+      pointsWritten: 12,
+      lastRecordAt: iso(NOW.getTime()),
+      databases: [],
+    },
+  });
+  return inst;
+}
+
+async function setup(page: Page) {
+  const api = new FakeApi();
+  api.on("GET /api/database-types", () =>
+    allDrivers().map(({ type, label, fields }) => ({ type, label, fields })),
+  );
+  api.on("POST /api/databases/test", () => ({ ok: true, message: "Verbunden – Bucket beschreibbar" }));
+  const roof = addPlant(api, "Hausdach", "192.168.1.10", [
+    { group: "Süd", peak: 5200 },
+    { group: "West", peak: 3900 },
+  ]);
+  addPlant(api, "Scheune", "192.168.1.11", [{ group: "Süd", peak: 14_500 }]);
+  await page.clock.setFixedTime(CLOCK);
+  await api.install(page);
+  return roof;
+}
+
+const file = (name: string) => `docs/ui-${name}.png`;
+
+test("overview", async ({ page }) => {
+  await setup(page);
+  await page.goto("/");
+  await page.getByText("Scheune").waitFor();
+  await page.screenshot({ path: file("overview"), clip: { x: 0, y: 0, width: 1200, height: 460 } });
+});
+
+test("installation", async ({ page }) => {
+  const roof = await setup(page);
+  await page.goto(`/installations/${roof.id}`);
+  await page.locator("canvas").nth(1).waitFor();
+  await page.screenshot({ path: file("detail"), fullPage: true });
+});
+
+test("edit an installation", async ({ page }) => {
+  const roof = await setup(page);
+  await page.goto(`/installations/${roof.id}`);
+  await page.getByRole("link", { name: "Bearbeiten" }).click();
+  await page.getByLabel("Name", { exact: true }).waitFor();
+  await page.screenshot({ path: file("installation-form"), fullPage: true });
+});
+
+test("database", async ({ page }) => {
+  await setup(page);
+  await page.goto("/databases");
+  await page.getByTestId("db-InfluxDB").getByRole("link", { name: "InfluxDB" }).click();
+  await page.getByRole("button", { name: "Verbindung testen" }).click();
+  await page.getByText("Verbunden – Bucket beschreibbar").waitFor();
+  await page.screenshot({ path: file("database"), fullPage: true });
+});
+
+test("phone", async ({ page }) => {
+  const roof = await setup(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/installations/${roof.id}`);
+  await page.locator("canvas").first().waitFor();
+  await page.screenshot({ path: file("phone") });
+});
