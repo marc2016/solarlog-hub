@@ -25,7 +25,23 @@ flowchart LR
 Solarlog Hub ist der Nachfolger von [solarlog-exporter](https://github.com/marc2016/solarlog-exporter).
 Vorhandene Daten und Einstellungen lassen sich übernehmen.
 
+## So sieht es aus
+
+**Übersicht:** alle Anlagen mit aktueller Leistung, Tagesertrag und Stand des Imports.
+
 ![Übersicht mit zwei Anlagen, aktueller Leistung und Tagesertrag](docs/ui-overview.png)
+
+**Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
+
+![Anlagenseite mit Leistungskurve, Tageserträgen und Wechselrichtern](docs/ui-detail.png)
+
+**Einrichten:** FTP-Zugang und Datenbanken trägst du in der Oberfläche ein und testest sie dort.
+
+| Anlage | Datenbank | Auf dem Handy |
+|---|---|---|
+| <img src="docs/ui-installation-form.png" width="340" alt="Formular einer Anlage mit FTP-Zugang"> | <img src="docs/ui-database.png" width="340" alt="Formular einer InfluxDB mit erfolgreichem Verbindungstest"> | <img src="docs/ui-phone.png" width="170" alt="Anlagenseite auf dem Handy"> |
+
+Die Bilder zeigen erfundene Beispieldaten.
 
 ## Schnellstart
 
@@ -104,11 +120,10 @@ npm ci
 DATA_DIR=./data ADMIN_PASSWORD=dev npm run dev   # Server auf :8080
 npm run dev:web                                  # Oberfläche mit Hot Reload auf :5173
 npm run lint && npm test && npm run test:e2e
+npm run screenshots                              # Bilder dieser README neu erzeugen
 scripts/integration-test.sh                      # Image gegen eine echte InfluxDB 2
 scripts/migration-test.sh                        # Umstieg von solarlog-exporter und zurück
 ```
 
 Wie aus einer Idee ein Issue, eine Spezifikation und ein Pull Request wird, steht in
 [CONTRIBUTING.md](CONTRIBUTING.md).
-
-![Anlagenseite mit Leistungskurve und Tageserträgen](docs/ui-detail.png)
