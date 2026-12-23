@@ -1,0 +1,76 @@
+/** de-DE formatting in the server's time zone. */
+let zone = "Europe/Berlin";
+export const setTimeZone = (z: string) => (zone = z);
+export const timeZone = () => zone;
+
+const nf = (digits: number) =>
+  new Intl.NumberFormat("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** Watts -> "3,25 kW" (or "850 W" below 1 kW). */
+export function formatPower(w: number): string {
+  if (Math.abs(w) < 1000) return `${nf(0).format(w)} W`;
+  return `${nf(w >= 100_000 ? 1 : 2).format(w / 1000)} kW`;
+}
+
+/** Watt-hours -> "12,3 kWh" (MWh above 10 000 kWh). */
+export function formatEnergy(wh: number): string {
+  const kwh = wh / 1000;
+  if (Math.abs(kwh) >= 10_000) return `${nf(1).format(kwh / 1000)} MWh`;
+  return `${nf(kwh >= 100 ? 0 : 1).format(kwh)} kWh`;
+}
+
+export function formatNumber(n: number, digits = 0): string {
+  return nf(digits).format(n);
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "–";
+  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(
+    new Date(iso),
+  );
+}
+
+export function formatTime(iso: string | null | undefined): string {
+  if (!iso) return "–";
+  return new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(
+    new Date(iso),
+  );
+}
+
+export function formatDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Intl.DateTimeFormat("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y!, m! - 1, d!)));
+}
+
+/** "vor 7 Min.", "vor 2 Std.", "in 3 Min." */
+export function formatRelative(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return "–";
+  const diff = new Date(iso).getTime() - now;
+  const rtf = new Intl.RelativeTimeFormat("de-DE", { numeric: "auto", style: "short" });
+  const abs = Math.abs(diff);
+  if (abs < 60_000) return diff < 0 ? "gerade eben" : "gleich";
+  if (abs < 3_600_000) return rtf.format(Math.round(diff / 60_000), "minute");
+  if (abs < 86_400_000) return rtf.format(Math.round(diff / 3_600_000), "hour");
+  return rtf.format(Math.round(diff / 86_400_000), "day");
+}
+
+/** Today's date (yyyy-MM-dd) in the server time zone. */
+export function todayIso(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+export function formatInterval(seconds: number): string {
+  if (seconds % 3600 === 0) return `${seconds / 3600} Std.`;
+  if (seconds % 60 === 0) return `${seconds / 60} Min.`;
+  return `${seconds} s`;
+}

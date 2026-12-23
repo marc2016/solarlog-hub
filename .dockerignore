@@ -1,0 +1,12 @@
+.git
+node_modules
+dist
+web/dist
+data
+screenshots
+test-results
+playwright-report
+coverage
+.env
+*.log
+examples

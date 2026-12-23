@@ -1,0 +1,22 @@
+# Nur Solarlog Hub, für eine InfluxDB 2, die schon läuft.
+# ADMIN_PASSWORD in .env setzen, starten und die Datenbank in der Oberfläche unter
+# "Datenbanken" eintragen. Läuft InfluxDB auf demselben Rechner, ist die Adresse
+# http://host.docker.internal:8086.
+services:
+  solarlog-hub:
+    image: ghcr.io/marc2016/solarlog-hub:latest
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD in .env setzen}
+      TIMEZONE: ${TIMEZONE:-Europe/Berlin}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - hub-data:/data
+      # Solar-Log-Dateien aus einem Ordner statt per FTP lesen:
+      # - /pfad/zu/den/dateien:/solarlog:ro
+
+volumes:
+  hub-data:

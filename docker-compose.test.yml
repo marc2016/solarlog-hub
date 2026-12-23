@@ -1,0 +1,36 @@
+# Integration test: the hub imports tests/assets into a fresh InfluxDB 2.
+# Run with scripts/integration-test.sh
+services:
+  influxdb:
+    image: influxdb:2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ci
+      DOCKER_INFLUXDB_INIT_PASSWORD: ci-password
+      DOCKER_INFLUXDB_INIT_ORG: ci
+      DOCKER_INFLUXDB_INIT_BUCKET: solarlog
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ci-token
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  solarlog-hub:
+    image: ${PROD_IMAGE:-solarlog-hub:test}
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    ports:
+      - "${TEST_PORT:-18080}:8080"
+    environment:
+      ADMIN_PASSWORD: ci
+      # Variables of the Python version: imported once into the first configuration.
+      SOLAR_LOG_NAME: PV-Anlage
+      DIRECTORY: /solarlog
+      INFLUXDB_HOST: influxdb
+      INFLUXDB_ORG: ci
+      INFLUXDB_BUCKET: solarlog
+      INFLUXDB_TOKEN: ci-token
+    volumes:
+      - ./tests/assets:/solarlog:ro

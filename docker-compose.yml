@@ -1,0 +1,47 @@
+# Solarlog Hub mit InfluxDB 2.
+# 1. .env.example als .env speichern und die Passwörter setzen
+# 2. docker compose up -d
+# 3. http://<host>:8080 öffnen und die Anlagen hinzufügen
+#
+# Umstieg von solarlog-exporter: examples/docker-compose.migration.yml
+services:
+  influxdb:
+    image: influxdb:2
+    restart: unless-stopped
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_USERNAME:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_PASSWORD:?INFLUXDB_PASSWORD in .env setzen}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-home}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-solarlog}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?INFLUXDB_TOKEN in .env setzen}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  solarlog-hub:
+    image: ghcr.io/marc2016/solarlog-hub:latest
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD in .env setzen}
+      TIMEZONE: ${TIMEZONE:-Europe/Berlin}
+      # Richtet beim ersten Start die Datenbank ein. Danach gilt, was in der Oberfläche steht.
+      INFLUXDB_HOST: influxdb
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-home}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-solarlog}
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
+    volumes:
+      - hub-data:/data
+
+volumes:
+  influxdb-data:
+  hub-data:

@@ -1,0 +1,117 @@
+# web-ui Specification
+
+## Purpose
+
+What the user can see and set in the web interface.
+
+## Requirements
+
+### Requirement: Served by the hub
+The service SHALL serve the web interface from `/` on `HTTP_PORT`, with no separate web server. Deep links to UI pages SHALL load the interface.
+
+#### Scenario: Open the UI
+- **WHEN** the user opens `http://<host>:8080/` in a current desktop or mobile browser
+- **THEN** the login page is shown, or the overview when a session exists
+
+#### Scenario: Reload on a sub page
+- **WHEN** the user reloads `http://<host>:8080/installations/abc`
+- **THEN** the interface loads and shows that installation
+
+### Requirement: Login page
+The UI SHALL show a password form until the user is logged in. It SHALL show an error for a wrong password and a waiting hint on `429`. It SHALL offer logout on every page.
+
+#### Scenario: Wrong password
+- **WHEN** the user submits a wrong password
+- **THEN** the form shows "Wrong password" and stays on the login page
+
+### Requirement: First-run guidance
+When no enabled database or no installation exists, the overview SHALL guide the user to set up a database first and then add an installation.
+
+#### Scenario: Fresh install
+- **WHEN** a logged-in user opens the UI with an empty configuration
+- **THEN** the overview shows steps linking to the database page and to "Add installation"
+
+### Requirement: Overview page
+The overview SHALL list all installations. For each one it SHALL show:
+- the name and whether it is enabled
+- the current total power and today's yield from `live-data`, with the age of the data
+- the result and time of the last import, any error message, and the next planned import
+
+The page SHALL refresh this data at least every 30 s while it is open.
+
+#### Scenario: Failed import visible
+- **WHEN** the last import of `Scheune` failed
+- **THEN** its entry is highlighted as failed and shows the error message and time
+
+### Requirement: Installation management
+The UI SHALL let the user add, edit, enable/disable and delete installations with every field from `installation-config`. It SHALL show the API's per-field validation errors next to the fields. Password fields SHALL show only whether a password is set, and SHALL keep it unless the user types a new one or clears it explicitly. Deleting SHALL require confirmation that names the installation and says that its stored data stays.
+
+#### Scenario: Add installation
+- **WHEN** the user fills in name `Scheune`, host, credentials and directory, and saves
+- **THEN** the installation appears in the overview and its first import starts
+
+#### Scenario: Validation error
+- **WHEN** the user saves interval 10
+- **THEN** the interval field shows the error from the API and nothing is saved
+
+#### Scenario: Rename warning
+- **WHEN** the user changes the name of an existing installation and saves
+- **THEN** a confirmation explains that new data goes to the new `system` tag before the change is saved
+
+### Requirement: Connection test buttons
+The installation form and the database form SHALL each have a "Test connection" button that calls the matching test endpoint with the values currently in the form, and shows the result without saving. For FTP, the result SHALL include whether `base_vars.js` was found and the number of inverters.
+
+#### Scenario: Test before saving
+- **WHEN** the user enters FTP settings and clicks "Test connection"
+- **THEN** the form shows "Connected – base_vars.js found, 11 inverters" or the error, and nothing is stored
+
+### Requirement: Installation detail page
+For each installation, the UI SHALL show:
+- its import status, with a manual "Import now" button that is disabled while an import runs
+- the current values per inverter
+- a line chart of today's power per inverter, with a date picker for other days
+- a bar chart of daily yield over the last 30 days
+
+#### Scenario: Import now
+- **WHEN** the user clicks "Import now" on an idle installation
+- **THEN** the status switches to running, and after the import finishes it shows the new result without a page reload
+
+#### Scenario: Earlier day
+- **WHEN** the user picks 2024-06-21 in the date picker
+- **THEN** the power chart shows the curve of that day
+
+#### Scenario: No data yet
+- **WHEN** an installation has no stored data
+- **THEN** the charts show "No data yet" instead of an empty chart
+
+### Requirement: Language and layout
+The UI SHALL be in German, SHALL format numbers, dates and times for the `de-DE` locale in `TIMEZONE`, and SHALL be usable on screens 360 px wide and up.
+
+#### Scenario: Phone
+- **WHEN** the overview is opened on a 390 px wide phone
+- **THEN** all content is readable without horizontal scrolling
+
+### Requirement: Database page
+The UI SHALL list the configured databases and let the user add, edit, enable/disable, test and delete them. The form SHALL be built from the driver's field description, with the same validation display and secret handling as the installation form. It SHALL mark the database that live values are read from.
+
+#### Scenario: Change bucket
+- **WHEN** the user changes the bucket and saves
+- **THEN** a confirmation is shown, and the next imports write to the new bucket
+
+#### Scenario: Delete a database
+- **WHEN** the user deletes a database
+- **THEN** a confirmation names it and says that its data stays
+
+### Requirement: Result per database
+When more than one database took part in an import, the installation page SHALL show the result for each of them.
+
+#### Scenario: One database failed
+- **WHEN** the last import failed for one of two databases
+- **THEN** the page shows the error next to that database and the points written to the other one
+
+### Requirement: Logo
+The UI SHALL show the Solarlog Hub logo, a honeycomb of six cells around a sun-coloured core, in the header, on the login page and as the browser icon. It SHALL be a vector file that needs no background.
+
+#### Scenario: Browser tab
+- **WHEN** the user opens the interface
+- **THEN** the browser tab and the header show the logo

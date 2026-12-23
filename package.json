@@ -1,0 +1,52 @@
+{
+  "name": "solarlog-hub",
+  "version": "1.0.0",
+  "description": "Collects Solar-Log data from one or more installations and stores it in one or more databases, with a web UI",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:web": "vite build",
+    "dev": "node --watch --experimental-transform-types --no-warnings=ExperimentalWarning src/main.ts",
+    "dev:web": "vite",
+    "start": "node dist/main.js",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "lint": "eslint . && tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/static": "^11.0.0",
+    "@influxdata/influxdb-client": "^1.35.0",
+    "acorn": "^8.19.2",
+    "basic-ftp": "^6.2.6",
+    "fastify": "^5.12.10",
+    "luxon": "^3.7.2",
+    "pino": "^10.4.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
+    "ftp-srv": "^4.6.3",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "uplot": "^1.6.32",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

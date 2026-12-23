@@ -25,5 +25,90 @@ flowchart LR
 Solarlog Hub ist der Nachfolger von [solarlog-exporter](https://github.com/marc2016/solarlog-exporter).
 Vorhandene Daten und Einstellungen lassen sich übernehmen.
 
-> **Stand:** Der Neuaufbau läuft gerade. Was geplant ist, steht in den
-> [Issues](https://github.com/marc2016/solarlog-hub/issues).
+![Übersicht mit zwei Anlagen, aktueller Leistung und Tagesertrag](docs/ui-overview.png)
+
+## Schnellstart
+
+Du brauchst Docker mit Compose. Die Compose-Datei startet den Hub zusammen mit InfluxDB 2.
+
+```bash
+mkdir solarlog-hub && cd solarlog-hub
+curl -fO https://raw.githubusercontent.com/marc2016/solarlog-hub/main/docker-compose.yml
+curl -fo .env https://raw.githubusercontent.com/marc2016/solarlog-hub/main/.env.example
+# In .env ADMIN_PASSWORD, INFLUXDB_PASSWORD und INFLUXDB_TOKEN setzen
+docker compose up -d
+```
+
+Öffne `http://<host>:8080`, melde dich mit `ADMIN_PASSWORD` an und klicke auf **Anlage hinzufügen**.
+Die InfluxDB ist schon eingetragen. Nach dem Speichern startet der erste Import sofort.
+
+### Weitere Compose-Beispiele
+
+| Datei | Wofür |
+|---|---|
+| [`docker-compose.yml`](docker-compose.yml) | Hub mit InfluxDB 2 |
+| [`examples/docker-compose.existing-influxdb.yml`](examples/docker-compose.existing-influxdb.yml) | Nur der Hub, InfluxDB läuft schon |
+| [`examples/docker-compose.grafana.yml`](examples/docker-compose.grafana.yml) | Grafana als Ergänzung |
+| [`examples/docker-compose.migration.yml`](examples/docker-compose.migration.yml) | Umstieg von solarlog-exporter |
+
+## Umstieg von solarlog-exporter
+
+Compose-Datei austauschen, starten, fertig: Anlagen, Passwörter, Datenbank und gespeicherte Daten
+bleiben erhalten. Die Schritte und der Weg zurück stehen in [docs/migration.md](docs/migration.md).
+
+## Einstellungen
+
+Anlagen und Datenbanken stehen in `/data/config.json` und werden in der Oberfläche bearbeitet. Nur der
+Dienst selbst wird über Umgebungsvariablen eingestellt:
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `ADMIN_PASSWORD` | – | Passwort der Oberfläche. Ohne Passwort bleibt sie gesperrt, Importe laufen weiter. |
+| `TIMEZONE` | `Europe/Berlin` | Zeitzone der Solar-Log-Uhr |
+| `DATA_DIR` | `/data` | Ordner der Konfiguration, hier ein Volume einbinden |
+| `HTTP_PORT` | `8080` | Port der Oberfläche |
+| `TRUST_PROXY` | `false` | `true` hinter einem Reverse Proxy, damit Adresse und HTTPS erkannt werden |
+| `VERBOSE` | `false` | Ausführliches Protokoll |
+
+**Sicherheit:** `config.json` enthält FTP-Passwörter und Datenbank-Token im Klartext, lesbar nur für den
+Benutzer des Containers. Schütze das Volume und seine Sicherungen. Die Oberfläche spricht nur HTTP. Für
+den Zugriff von außerhalb des Heimnetzes gehört ein Reverse Proxy mit TLS davor.
+
+## Datenbanken
+
+Jede aktive Datenbank erhält die Daten aller Anlagen. Fällt eine aus, schreiben die anderen weiter, und
+die ausgefallene holt den Rückstand beim nächsten Import nach. Live-Werte kommen aus der ersten aktiven.
+
+InfluxDB 2 bekommt drei Messungen mit den Tags `system` (Name der Anlage), `inverter` und `group`:
+
+| Messung | Felder |
+|---|---|
+| `solarlog_min` | `Pac`, `Eday`, `temperature` |
+| `solarlog_min_strings` (mit Tag `string`) | `Pdc`, `Udc` |
+| `solarlog_day` | `Eday`, `PacMax` |
+
+Ein einfaches Grafana-Dashboard dazu liegt in [`docs/grafana.json`](docs/grafana.json).
+
+**Eine weitere Datenbank ergänzen:** Implementiere `DatabaseDriver` aus
+[`src/database/types.ts`](src/database/types.ts) in einem eigenen Ordner und trage den Treiber in
+[`src/database/registry.ts`](src/database/registry.ts) ein. Das Formular in der Oberfläche entsteht aus den
+Feldern, die der Treiber beschreibt. Vorlagen sind [`influxdb2`](src/database/influxdb2) und der
+kleine Testtreiber in [`tests/memoryDatabase.ts`](tests/memoryDatabase.ts).
+
+## Entwicklung
+
+Voraussetzung ist Node.js 22.
+
+```bash
+npm ci
+DATA_DIR=./data ADMIN_PASSWORD=dev npm run dev   # Server auf :8080
+npm run dev:web                                  # Oberfläche mit Hot Reload auf :5173
+npm run lint && npm test && npm run test:e2e
+scripts/integration-test.sh                      # Image gegen eine echte InfluxDB 2
+scripts/migration-test.sh                        # Umstieg von solarlog-exporter und zurück
+```
+
+Wie aus einer Idee ein Issue, eine Spezifikation und ein Pull Request wird, steht in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+![Anlagenseite mit Leistungskurve und Tageserträgen](docs/ui-detail.png)

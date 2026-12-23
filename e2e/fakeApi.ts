@@ -1,0 +1,209 @@
+import type { Page, Route } from "@playwright/test";
+
+/** In-browser stub of the Solarlog Hub API, so UI tests control every response. */
+export interface FakeInstallation {
+  id: string;
+  name: string;
+  enabled: boolean;
+  intervalSeconds: number;
+  source: Record<string, unknown>;
+}
+
+export interface FakeDatabase {
+  id: string;
+  type: string;
+  name: string;
+  enabled: boolean;
+  settings: Record<string, string>;
+  secretsSet: string[];
+}
+
+/** A second type with other fields shows that the form follows the description. */
+const DATABASE_TYPES = [
+  {
+    type: "influxdb2",
+    label: "InfluxDB 2",
+    fields: [
+      { key: "url", label: "URL", kind: "url", required: true },
+      { key: "org", label: "Organisation", kind: "text", required: true },
+      { key: "bucket", label: "Bucket", kind: "text", required: true },
+      { key: "token", label: "API-Token", kind: "secret", required: false },
+    ],
+  },
+  {
+    type: "other",
+    label: "Andere Datenbank",
+    fields: [
+      { key: "server", label: "Server", kind: "text", required: true },
+      { key: "password", label: "Kennwort", kind: "secret", required: false },
+    ],
+  },
+];
+
+type Handler = (route: Route, body: unknown) => unknown | Promise<unknown>;
+
+export class FakeApi {
+  installations: FakeInstallation[] = [];
+  databases: FakeDatabase[] = [
+    {
+      id: "db-1",
+      type: "influxdb2",
+      name: "InfluxDB",
+      enabled: true,
+      settings: { url: "http://influxdb:8086", org: "home", bucket: "solar" },
+      secretsSet: ["token"],
+    },
+  ];
+  status: Record<string, unknown> = {};
+  live: Record<string, unknown> = {};
+  power: Record<string, unknown> = {};
+  yieldData: Record<string, unknown> = {};
+  calls: { method: string; path: string; body: unknown }[] = [];
+  private overrides = new Map<string, Handler>();
+
+  /** Replace the answer for "METHOD /path" (path without query). */
+  on(key: string, handler: Handler): void {
+    this.overrides.set(key, handler);
+  }
+
+  addInstallation(i: Partial<FakeInstallation> & { name: string }): FakeInstallation {
+    const inst: FakeInstallation = {
+      id: i.id ?? `id-${this.installations.length + 1}`,
+      enabled: true,
+      intervalSeconds: 600,
+      source: {
+        type: "ftp",
+        host: "192.168.1.10",
+        port: 21,
+        username: "solar",
+        directory: "/",
+        passwordSet: true,
+      },
+      ...i,
+    };
+    this.installations.push(inst);
+    this.status[inst.id] = {
+      id: inst.id,
+      name: inst.name,
+      enabled: inst.enabled,
+      running: false,
+      lastRun: null,
+      lastSuccessAt: null,
+      nextRunAt: new Date(Date.now() + 300_000).toISOString(),
+    };
+    this.live[inst.id] = { dataTime: null, totalPac: 0, totalEday: 0, inverters: [] };
+    return inst;
+  }
+
+  count(method: string, path: string): number {
+    return this.calls.filter((c) => c.method === method && c.path === path).length;
+  }
+
+  async install(page: Page): Promise<void> {
+    await page.route("**/api/**", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const method = req.method();
+      const path = url.pathname;
+      let body: unknown;
+      try {
+        body = req.postDataJSON();
+      } catch {
+        // no JSON body
+      }
+      this.calls.push({ method, path, body });
+      const override = this.overrides.get(`${method} ${path}`);
+      if (override) {
+        const result = await override(route, body);
+        if (result !== undefined) await route.fulfill({ json: result });
+        return;
+      }
+      const result = this.handle(method, path, url, body);
+      if (result === undefined) await route.fulfill({ status: 404, json: { error: "Nicht gefunden" } });
+      else if (result === null) await route.fulfill({ status: 204 });
+      else await route.fulfill({ json: result });
+    });
+  }
+
+  private handleDatabase(method: string, path: string, body: unknown): unknown {
+    const id = path.split("/")[3];
+    if (!id && method === "GET") return this.databases;
+    if (method === "DELETE") {
+      this.databases = this.databases.filter((d) => d.id !== id);
+      return null;
+    }
+    const existing = this.databases.find((d) => d.id === id);
+    if (method === "GET") return existing;
+    const b = body as Omit<FakeDatabase, "id" | "secretsSet">;
+    const secret = (key: string) => key === "token" || key === "password";
+    const entries = Object.entries(b.settings);
+    const database: FakeDatabase = {
+      id: existing?.id ?? `db-${this.databases.length + 1}`,
+      type: b.type,
+      name: b.name,
+      enabled: b.enabled,
+      settings: Object.fromEntries(entries.filter(([k]) => !secret(k))),
+      secretsSet: [
+        ...(existing?.secretsSet ?? []),
+        ...entries.filter(([k, v]) => secret(k) && v).map(([k]) => k),
+      ],
+    };
+    this.databases = existing
+      ? this.databases.map((d) => (d.id === id ? database : d))
+      : [...this.databases, database];
+    return database;
+  }
+
+  private handle(method: string, path: string, url: URL, body: unknown): unknown {
+    if (path === "/api/session") return { authenticated: true, timezone: "Europe/Berlin" };
+    if (path === "/api/logout") return null;
+    if (path === "/api/status") return this.status;
+    if (path === "/api/database-types") return DATABASE_TYPES;
+    if (path.startsWith("/api/databases")) return this.handleDatabase(method, path, body);
+    if (path === "/api/installations") {
+      if (method === "POST") {
+        const b = body as FakeInstallation;
+        return this.addInstallation({ name: b.name, enabled: b.enabled, source: b.source });
+      }
+      return this.installations;
+    }
+    const m = /^\/api\/installations\/([^/]+)(?:\/(\w+))?$/.exec(path);
+    if (!m) return undefined;
+    const [, id, sub] = m as unknown as [string, string, string | undefined];
+    const inst = this.installations.find((i) => i.id === id);
+    if (!inst) return undefined;
+    switch (sub) {
+      case undefined:
+        if (method === "DELETE") {
+          this.installations = this.installations.filter((i) => i.id !== id);
+          return null;
+        }
+        if (method === "PUT") Object.assign(inst, { name: (body as { name: string }).name });
+        return inst;
+      case "status":
+        return this.status[id];
+      case "live":
+        return this.live[id];
+      case "power":
+        return (
+          this.power[`${id}|${url.searchParams.get("date")}`] ?? {
+            date: url.searchParams.get("date"),
+            series: [],
+          }
+        );
+      case "yield":
+        return this.yieldData[id] ?? { days: 30, total: [], series: [] };
+      default:
+        return undefined;
+    }
+  }
+}
+
+/** Today's date (yyyy-MM-dd) in Europe/Berlin. */
+export const todayBerlin = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
