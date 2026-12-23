@@ -84,7 +84,7 @@ Renaming an installation SHALL be allowed. The API response and the UI SHALL sta
 - **THEN** the result is `error` with a timeout message after at most 15 s
 
 ### Requirement: Optional plant facts
-An installation MAY have these plant facts, each of them optional:
+An installation SHALL accept these plant facts, each of them optional:
 - feed-in tariff in cents per kWh (0–100)
 - purchase cost in euros
 - share of self-consumption in percent (0–100)
