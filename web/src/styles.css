@@ -751,7 +751,8 @@ details summary {
   }
   .nav a,
   .topbar-inner .btn {
-    padding-inline: 0.6rem;
+    padding-inline: 0.4rem;
+    font-size: 0.92rem;
   }
   .hero .value {
     font-size: 1.9rem;

@@ -89,6 +89,8 @@ test("the navigation fits on a phone", async ({ page }) => {
   await api.install(page);
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(`/installations/${inst.id}`);
+  // Phones bring their own fonts: leave room for one that is wider than usual.
+  await page.addStyleTag({ content: "* { letter-spacing: 0.03em !important }" });
   await expect(page.getByRole("button", { name: "Abmelden" })).toBeInViewport({ ratio: 1 });
   const cut = await page.evaluate(() =>
     [document.documentElement, document.querySelector(".nav")!].map((e) => e.scrollWidth - e.clientWidth),
