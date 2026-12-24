@@ -181,7 +181,11 @@ function InstallationCard(props: {
             ? "Es ist noch keine Datenbank eingerichtet."
             : live && "error" in live
               ? `Live-Werte nicht verfügbar: ${live.error}`
-              : "Keine Werte aus den letzten 24 Stunden."}
+              : liveValues?.lastRecordAt
+                ? `Letzte Daten vom ${formatDateTime(liveValues.lastRecordAt)} (${formatRelative(liveValues.lastRecordAt)})`
+                : liveValues
+                  ? "Noch keine Daten gespeichert."
+                  : "Lädt …"}
         </p>
       )}
 

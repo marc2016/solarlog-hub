@@ -129,6 +129,8 @@ export interface LiveInverter {
 }
 export interface LiveValues {
   dataTime: string | null;
+  /** Newest stored record, however old. */
+  lastRecordAt: string | null;
   totalPac: number;
   totalEday: number;
   inverters: LiveInverter[];

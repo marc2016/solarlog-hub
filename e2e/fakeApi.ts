@@ -112,7 +112,7 @@ export class FakeApi {
       lastSuccessAt: null,
       nextRunAt: new Date(Date.now() + 300_000).toISOString(),
     };
-    this.live[inst.id] = { dataTime: null, totalPac: 0, totalEday: 0, inverters: [] };
+    this.live[inst.id] = { dataTime: null, lastRecordAt: null, totalPac: 0, totalEday: 0, inverters: [] };
     return inst;
   }
 
