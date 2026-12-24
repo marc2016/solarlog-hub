@@ -2,7 +2,7 @@
 # Starts InfluxDB 2 and the hub image (PROD_IMAGE, default: built from this
 # checkout), waits for the first import of tests/assets and checks the stored data.
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'

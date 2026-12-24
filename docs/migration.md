@@ -3,7 +3,24 @@
 Der Hub übernimmt Anlagen, FTP-Passwörter, die InfluxDB-Verbindung und alle gespeicherten Daten.
 Messungen, Tags und Felder in InfluxDB bleiben gleich, vorhandene Grafana-Dashboards laufen also weiter.
 
-## Von solarlog-exporter 2 (mit Weboberfläche)
+## Mit dem Installationsskript
+
+In dem Ordner, in dem die Compose-Datei des Exporters liegt:
+
+```bash
+curl -fO https://raw.githubusercontent.com/marc2016/solarlog-hub/main/install.sh
+sh install.sh
+```
+
+Das Skript zeigt, was es erkannt hat, und stellt nach Rückfrage um. In deiner Compose-Datei tauscht es nur das
+Image des Exporters aus, eigene Anpassungen und weitere Dienste wie Grafana bleiben also erhalten. Der Dienst
+behält seinen Namen, zum Beispiel `solarlog-exporter`. Bei der Python-Version legt es zusätzlich eine
+`docker-compose.override.yml` mit Port, Passwort und Speicherort an.
+
+Startet der Hub nicht, bietet das Skript den Rückweg an. Später geht es mit **Zurück zum Exporter** im Menü.
+Kann es eine Installation nicht umstellen, nennt es den Grund und ändert nichts. Dann helfen die folgenden Schritte.
+
+## Von Hand: solarlog-exporter 2 (mit Weboberfläche)
 
 Alles passiert in dem Ordner, in dem die `docker-compose.yml` des Exporters liegt. Der Ordner darf
 nicht umbenannt werden, denn Docker leitet daraus die Namen der Volumes ab.
@@ -33,6 +50,8 @@ mit demselben Volume unter `/data`.
 
 ### Zurück zum Exporter
 
+Nur nach dem Umstieg von Hand. Nach dem Umstieg mit dem Skript nimm dessen Menü.
+
 ```bash
 docker compose run --rm --no-deps solarlog-hub cp /data/config.v1.json /data/config.json
 cp docker-compose.exporter.yml docker-compose.yml
@@ -41,7 +60,7 @@ docker compose up -d --remove-orphans
 
 Was du nach dem Umstieg im Hub geändert hast, geht dabei verloren. Die Daten in InfluxDB bleiben.
 
-## Von der Python-Version (nur `.env`)
+## Von Hand: Python-Version (nur `.env`)
 
 Die Python-Version hatte keine gespeicherte Konfiguration. Der Hub liest ihre Variablen deshalb beim
 ersten Start einmal aus der `.env` und legt daraus eine Anlage und eine Datenbank an:

@@ -50,7 +50,21 @@ Die Bilder zeigen erfundene Beispieldaten.
 
 ## Schnellstart
 
-Du brauchst Docker mit Compose. Die Compose-Datei startet den Hub zusammen mit InfluxDB 2.
+Du brauchst Docker mit Compose. Am einfachsten geht es mit dem Installationsskript. Lade es in den Ordner deines
+bisherigen solarlog-exporter oder in einen neuen, leeren Ordner:
+
+```bash
+curl -fO https://raw.githubusercontent.com/marc2016/solarlog-hub/main/install.sh
+sh install.sh
+```
+
+Es listet auf, was es im Ordner und in Docker erkennt, und bietet in einem Menü an, was dazu passt: neu
+installieren, vom Exporter umsteigen, aktualisieren oder zum Exporter zurückkehren. Vor jeder Änderung fragt es
+nach und sichert die Dateien in `solarlog-hub-sicherung/`. Volumes und gespeicherte Daten löscht es nie.
+
+### Von Hand
+
+Die Compose-Datei startet den Hub zusammen mit InfluxDB 2.
 
 ```bash
 mkdir solarlog-hub && cd solarlog-hub
@@ -82,8 +96,8 @@ bevor du seine Anlage regelmäßig abrufst.
 
 ## Umstieg von solarlog-exporter
 
-Compose-Datei austauschen, starten, fertig: Anlagen, Passwörter, Datenbank und gespeicherte Daten
-bleiben erhalten. Die Schritte und der Weg zurück stehen in [docs/migration.md](docs/migration.md).
+Installationsskript im Ordner des Exporters starten und **Auf Solarlog Hub umsteigen** wählen: Anlagen, Passwörter, Datenbank und gespeicherte Daten
+bleiben erhalten. Die Schritte von Hand und der Weg zurück stehen in [docs/migration.md](docs/migration.md).
 
 ## Einstellungen
 
@@ -136,6 +150,7 @@ npm run lint && npm test && npm run test:e2e
 npm run screenshots                              # Bilder dieser README neu erzeugen
 scripts/integration-test.sh                      # Image gegen eine echte InfluxDB 2
 scripts/migration-test.sh                        # Umstieg von solarlog-exporter und zurück
+scripts/install-test.sh                          # Installationsskript mit echten Containern
 ```
 
 Wie aus einer Idee ein Issue, eine Spezifikation und ein Pull Request wird, steht in
