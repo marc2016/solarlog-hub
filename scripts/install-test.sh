@@ -23,6 +23,8 @@ finish () {
     cd "$dir" && docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || true
   done
   docker rm -f hubtest-remote >/dev/null 2>&1 || true
+  # shellcheck disable=SC2046 # a list of ids
+  docker network rm $(docker network ls -q --filter name=hubtest-) >/dev/null 2>&1 || true
   # InfluxDB leaves files of its own user in the bind mount.
   cd / && docker run --rm -v "$WORK:/work" --entrypoint sh influxdb:2 -c "rm -rf /work/*" >/dev/null 2>&1; rm -rf "$WORK"
   exit $code
@@ -237,10 +239,11 @@ shows "Ordner /nowhere/influx, nicht vorhanden"; shows "Die Daten von influxdb f
 echo "   setup copied to a new machine, exporters write to an address"
 folder copied
 mkdir data
-docker run -d --name hubtest-remote -e DOCKER_INFLUXDB_INIT_MODE=setup -e DOCKER_INFLUXDB_INIT_USERNAME=ci \
+docker run -d --name hubtest-remote -p 18086:8086 -e DOCKER_INFLUXDB_INIT_MODE=setup -e DOCKER_INFLUXDB_INIT_USERNAME=ci \
   -e DOCKER_INFLUXDB_INIT_PASSWORD=ci-password -e DOCKER_INFLUXDB_INIT_ORG=ci -e DOCKER_INFLUXDB_INIT_BUCKET=solarlog \
   -e DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=ci-token -v "$PWD/data:/var/lib/influxdb2" influxdb:2 >/dev/null
-remote=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hubtest-remote)
+# The address of this machine in Docker's default network, reachable from every container
+remote=$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' bridge | cut -d' ' -f1)
 cat > docker-compose.yml <<END
 services:
   influxdb:
@@ -253,7 +256,7 @@ for plant in Heggeweg Hemsack; do
 SOLAR_LOG_NAME="$plant"
 VERBOSE=true # comment
 INFLUXDB_HOST="http://$remote"
-INFLUXDB_PORT=8086
+INFLUXDB_PORT=18086
 INFLUXDB_ORG=ci
 INFLUXDB_BUCKET=solarlog
 INFLUXDB_TOKEN="ci-token"
@@ -264,19 +267,90 @@ END
 done
 printf 'volumes:\n  influxdata:\n    driver_opts:\n      type: none\n      o: bind\n      device: /volume2/docker/data\n' >> docker-compose.yml
 i=0
-until curl -sf --noproxy "*" "http://$remote:8086/health" | grep -q pass; do i=$((i + 1)); [ $i -le 60 ] || fail "InfluxDB did not start"; sleep 1; done
+until curl -sf --noproxy "*" "http://$remote:18086/health" | grep -q pass; do i=$((i + 1)); [ $i -le 60 ] || fail "InfluxDB did not start"; sleep 1; done
 
 echo "   keep that database"
 run_script 1 1 j "$PORT" ci-password 2 j 0
-shows "http://$remote:8086: anderer Rechner, InfluxDB 2."; shows "Solarlog Hub läuft mit 2 Anlagen."
+shows "http://$remote:18086: dieser Rechner, InfluxDB 2."; shows "Solarlog Hub läuft mit 2 Anlagen."
 shows "Der alte Stand ist wiederhergestellt."; no_secrets
 [ -z "$(docker compose ps -aq influxdb)" ] || fail "the unused InfluxDB was started"
 docker volume rm hubtest-copied_hub-data >/dev/null
 
+shows "Token, Organisation ci und Bucket solarlog gelten dort."
+
+echo "   that database has a new address"
+sed -i "s#http://$remote#http://192.0.2.9#" ./*.env
+cat >> docker-compose.yml.new <<END
+$(sed '/^volumes:/,$d' docker-compose.yml)
+  weather:
+    image: influxdb:2
+    env_file: [Hemsack.env]
+$(sed -n '/^volumes:/,$p' docker-compose.yml)
+END
+mv docker-compose.yml.new docker-compose.yml
+run_script 1 2 localhost 192.0.2.8:8086 "$remote" j "$PORT" 0
+shows "Unter http://192.0.2.8:8086 antwortet keine InfluxDB."; shows "Unter http://$remote:18086 antwortet InfluxDB 2."
+shows "bei ihnen änderst: weather"; shows "Solarlog Hub läuft mit 2 Anlagen."; no_secrets
+login ci-password
+api GET /api/databases | grep -qF "\"url\":\"http://$remote:18086\"" || fail "hub does not use the new address"
+run_script 2 j 0
+docker volume rm hubtest-copied_hub-data >/dev/null
+
+echo "   that database is a container on this machine, reached by its port"
+run_script 1 4 j "$PORT" 0
+shows "erreichbar über Port 18086"; shows "Solarlog Hub läuft mit 2 Anlagen."; no_secrets
+login ci-password
+api GET /api/databases | grep -qF '"url":"http://host.docker.internal:18086"' || fail "hub does not use the published port"
+run_script 2 j 0
+docker volume rm hubtest-copied_hub-data >/dev/null
+
+echo "   a container that is a different InfluxDB"
+sed -i 's/ci-token/other-token/' ./*.env
+run_script 1 4 n 0
+shows "Das Token der Exporter gilt dort nicht."; shows "Nichts geändert."
+sed -i 's/other-token/ci-token/; s/BUCKET=solarlog/BUCKET=missing/' ./*.env
+run_script 1 4 n 0
+shows "Bucket missing gibt es dort nicht"
+sed -i 's/BUCKET=missing/BUCKET=solarlog/' ./*.env
+
+echo "   no address range left for a new Docker network"
+docker network rm hubtest-copied_default >/dev/null 2>&1 || true
+i=0
+while docker network create "hubtest-fill-$i" >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 300 ] || fail "networks do not run out"; done
+run_script 1 4 j "$PORT" 2 j 0
+shows "Das neue Netzwerk bekommt fest 10.231."; shows "Solarlog Hub läuft mit 2 Anlagen."
+docker network rm hubtest-copied_default >/dev/null 2>&1 || true
+docker volume rm hubtest-copied_hub-data >/dev/null
+cp docker-compose.yml without-subnet.yml
+printf 'networks:\n  default:\n    ipam:\n      config:\n        - subnet: 10.231.77.0/24\n' >> docker-compose.yml
+run_script 1 4 j "$PORT" 2 j 0
+shows "Solarlog Hub läuft mit 2 Anlagen."
+mv without-subnet.yml docker-compose.yml
+docker network rm hubtest-copied_default >/dev/null 2>&1 || true
+docker volume rm hubtest-copied_hub-data >/dev/null
+folder new-full
+run_script 1 j "$PORT" ci-password 0
+shows "Das neue Netzwerk bekommt fest 10.231."; shows "Solarlog Hub läuft."
+docker compose down -v >/dev/null 2>&1
+cd ../hubtest-copied
+# shellcheck disable=SC2046 # a list of ids
+docker network rm $(docker network ls -q --filter name=hubtest-fill-) >/dev/null
+
+echo "   or by its network"
+docker rm -f hubtest-remote >/dev/null
+docker network create hubtest-net >/dev/null
+docker run -d --name hubtest-remote --network hubtest-net -v "$PWD/data:/var/lib/influxdb2" influxdb:2 >/dev/null
+i=0
+until docker exec hubtest-remote influx ping >/dev/null 2>&1; do i=$((i + 1)); [ $i -le 60 ] || fail "InfluxDB did not start"; sleep 1; done
+run_script 1 4 j "$PORT" 2 j 0
+shows "Token, Organisation ci und Bucket solarlog gelten dort."; shows "Solarlog Hub läuft mit 2 Anlagen."; no_secrets
+docker volume rm hubtest-copied_hub-data >/dev/null
+
 echo "   use the copied database"
 docker rm -f hubtest-remote >/dev/null
-run_script 1 1 1 2 2 j 1 2 j "$PORT" 0
-shows "Unter http://$remote:8086 antwortet keine InfluxDB."; shows "Die Daten von influxdb fehlen auf diesem Rechner"
+docker network rm hubtest-net >/dev/null
+run_script 1 1 1 3 2 j 1 3 j "$PORT" 0
+shows "http://192.0.2.9:18086: anderer Rechner"; shows "Unter http://192.0.2.9:18086 antwortet keine InfluxDB."; shows "Die Daten von influxdb fehlen auf diesem Rechner"
 shows "/volume2/docker/data -> $PWD/data"; shows "Pfade angepasst."; shows "Solarlog Hub läuft mit 2 Anlagen."
 no_secrets
 login ci-password

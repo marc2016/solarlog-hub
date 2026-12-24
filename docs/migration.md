@@ -24,7 +24,8 @@ dieselbe Datenbank schreiben und jede Anlage einen eigenen `SOLAR_LOG_NAME` hat.
 
 **Umzug auf einen anderen Rechner:** Hast du den Ordner von einem anderen Rechner kopiert, zeigt das Skript, unter
 welcher Adresse die Exporter ihre InfluxDB suchen und ob dort eine antwortet. Beim Umstieg fragt es, ob der Hub diese
-weiter nutzen soll oder die aus der kopierten Compose-Datei. Stimmen die Pfade der Datenordner nicht mehr, bietet das
+weiter nutzen soll, eine andere Adresse,
+einen InfluxDB-Container auf diesem Rechner oder die InfluxDB aus der kopierten Compose-Datei. Stimmen die Pfade der Datenordner nicht mehr, bietet das
 Menü an, sie anzupassen. Stoppe die alte InfluxDB, bevor du ihren Datenordner kopierst, sonst können Daten fehlen.
 
 **`influxdb:latest`:** InfluxData hat angekündigt, unter `latest` InfluxDB 3 auszuliefern, das die Daten von

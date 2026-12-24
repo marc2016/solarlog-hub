@@ -417,6 +417,10 @@ show_detected () {
       done ;;
   esac
 
+  for name in $(influx_containers); do
+    port=$(published_port "$name")
+    say "  Außerdem: Container $name, InfluxDB $(container_influx_version "$name")${port:+, erreichbar über Port $port}"
+  done
   docker ps -a --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Image}}|{{.Label "com.docker.compose.project.working_dir"}}' |
     grep -E '^[^|]*\|[^|]*\|[^|]*solarlog[-_](exporter|hub)' |
     while IFS='|' read -r project name image dir; do
@@ -443,6 +447,47 @@ fetch_image () {
     error "Das Image lässt sich nicht laden. Nichts geändert."
     return 1
   fi
+}
+
+# Docker gives every network its own address range and runs out of them after about 30.
+# Succeeds when a new one can be created.
+network_available () {
+  docker network create "solarlog-hub-test-$$" >/dev/null 2>&1 || return 1
+  docker network rm "solarlog-hub-test-$$" >/dev/null 2>&1
+}
+
+# Prints a range that neither Docker nor this machine uses.
+free_subnet () {
+  n=0
+  while [ $n -lt 256 ]; do
+    if ! { ip route || netstat -rn; } 2>/dev/null | grep -q "10\.231\.$n\." &&
+      docker network create --subnet "10.231.$n.0/24" "solarlog-hub-test-$$" >/dev/null 2>&1; then
+      docker network rm "solarlog-hub-test-$$" >/dev/null 2>&1
+      echo "10.231.$n.0/24"
+      return
+    fi
+    n=$((n + 1))
+  done
+}
+
+# Sets subnet when the default network of this compose file has to be created and Docker
+# has no range left for it. Fails when that cannot be solved here.
+check_network () {
+  subnet=
+  if docker network inspect "${PROJECT}_default" >/dev/null 2>&1 || network_available; then return 0; fi
+  # A range chosen in the compose file does not need a free one.
+  if printf '%s\n' "$CONFIG" | grep -q '^ *- subnet: '; then return 0; fi
+  subnet=$(free_subnet)
+  if [ -n "$subnet" ]; then
+    say "Docker hat keine freien Adressbereiche für Netzwerke mehr. Das neue Netzwerk bekommt fest $subnet."
+    return 0
+  fi
+  error "Docker kann kein Netzwerk mehr anlegen. \"docker network prune\" entfernt alle unbenutzten Netzwerke. Nichts geändert."
+  return 1
+}
+
+write_network () { # indentation is that of a top-level networks entry
+  printf '  default:\n    ipam:\n      config:\n        - subnet: %s\n' "$subnet"
 }
 
 wait_healthy () {
@@ -659,8 +704,15 @@ END
       for name in $usable $2; do
         service_block "$name" | awk '/^    [^ ]/ { on = ($0 == "    networks:") } on && /^      [^ ].*:/ { sub(/:.*/, ""); print $1 }'
       done | sort -u | sed 's/^/      - /'
+      if [ -n "$join_network" ]; then echo "      - influx-extern"; fi
     fi
-    printf '%s\n' "$block" | awk '/^    [^ ]/ { on = ($0 == "    extra_hosts:") } on'
+    hosts=$(printf '%s\n' "$block" | awk '/^    [^ ]/ { on = ($0 == "    extra_hosts:") } on')
+    case "$new_url $hosts" in
+      *host.docker.internal*host.docker.internal*) ;;
+      http://host.docker.internal*) hosts="${hosts:-    extra_hosts:}
+      - host.docker.internal=host-gateway" ;;
+    esac
+    if [ -n "$hosts" ]; then printf '%s\n' "$hosts"; fi
     if [ -n "$2" ]; then
       condition=service_started
       if printf '%s\n' "$block" | grep -q 'condition: service_healthy'; then condition=service_healthy; fi
@@ -670,6 +722,9 @@ END
     echo "  # Bisherige Exporter, abgeschaltet"
     for name in $EXPORTERS; do printf '  %s:\n    profiles: ["exporter-alt"]\n' "$name"; done
     printf '\nvolumes:\n  hub-data:\n'
+    if [ -n "$join_network$subnet" ]; then printf '\nnetworks:\n'; fi
+    if [ -n "$join_network" ]; then printf '  influx-extern:\n    external: true\n    name: %s\n' "$join_network"; fi
+    if [ -n "$subnet" ]; then write_network; fi
   } > "$OVERRIDE"
 }
 
@@ -710,6 +765,107 @@ seed_config () { # JSON of docker compose config, address of InfluxDB if it chan
   ' "$2" $usable
 }
 
+# Names of running InfluxDB containers on this machine that do not belong to this compose file
+influx_containers () {
+  docker ps --format '{{.Names}}|{{.Image}}|{{.Label "com.docker.compose.project"}}' |
+    while IFS='|' read -r name image project; do
+      case "$name $image" in *influx*) ;; *) continue ;; esac
+      if [ -n "$PROJECT" ] && [ "$project" = "$PROJECT" ]; then continue; fi
+      # Tools such as Telegraf or Chronograf may carry the name as well.
+      if [ -n "$(container_influx_version "$name")" ]; then echo "$name"; fi
+    done
+}
+
+container_influx_version () {
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n 's/^INFLUXDB_VERSION=//p' | head -n 1
+}
+
+# Port on this machine under which other containers reach a container's 8086, or nothing
+published_port () {
+  if [ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$1")" = host ]; then echo 8086; return; fi
+  docker port "$1" 8086/tcp 2>/dev/null | grep -v '^127\.' | sed -n 's/.*://p' | head -n 1
+}
+
+# Sets new_url, and join_network when only a Docker network leads to the container.
+use_influx_container () { # NAME
+  version=$(container_influx_version "$1")
+  case $version in
+    2.*) ;;
+    *) error "$1 ist InfluxDB $version. Der Hub braucht InfluxDB 2. Nichts geändert."; return 1 ;;
+  esac
+  port=$(published_port "$1")
+  if [ -n "$port" ]; then
+    new_url=http://host.docker.internal:$port
+    check_influx_access "http://127.0.0.1:$port"
+    return 0
+  fi
+  join_network=$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{println $n}}{{end}}' "$1" |
+    grep -vxE 'bridge|host|none|' | head -n 1)
+  if [ -z "$join_network" ]; then
+    error "$1 hat weder einen veröffentlichten Port noch ein eigenes Docker-Netzwerk. Der Hub kann ihn so nicht erreichen. Nichts geändert."
+    return 1
+  fi
+  new_url=http://$1:8086
+  ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$join_network\").IPAddress}}" "$1")
+  check_influx_access "http://$ip:8086"
+}
+
+# Asks for another address and sets new_url. Without a port it tries the old one, then 8086.
+ask_influx_address () { # OLD_PORT
+  while :; do
+    ask "Adresse der InfluxDB, zum Beispiel 192.168.1.10:8086 (leer: abbrechen)"
+    address=$(printf '%s' "$ANSWER" | tr -d '[:space:]' | sed 's#/*$##')
+    [ -n "$address" ] || { say "Nichts geändert."; return 1; }
+    case $address in http://* | https://*) ;; *) address=http://$address ;; esac
+    case ${address#*://} in
+      localhost | localhost:* | 127.*)
+        say "Im Container des Hubs ist damit der Container selbst gemeint. Bitte die Adresse im Netzwerk eingeben."
+        continue ;;
+      *[!A-Za-z0-9.:-]*) say "Bitte nur Adresse und Port eingeben."; continue ;;
+      *:*) candidates=$address ;;
+      *) candidates="$address:$1 $address:8086" ;;
+    esac
+    for new_url in $candidates; do
+      version=$(influx_version_at "$new_url")
+      case $version in
+        2.*) ok "Unter $new_url antwortet InfluxDB $version."; return 0 ;;
+        "") say "Unter $new_url antwortet keine InfluxDB." ;;
+        *) say "Unter $new_url läuft InfluxDB $version. Der Hub braucht InfluxDB 2." ;;
+      esac
+    done
+  done
+}
+
+# Warns when token, organisation or bucket of the exporters are not valid at an address.
+# The token goes through stdin, so that it does not show up in the process list.
+check_influx_access () { # URL
+  command -v curl >/dev/null 2>&1 || return 0
+  bucket=$(env_of "$first" INFLUXDB_BUCKET)
+  org=$(env_of "$first" INFLUXDB_ORG)
+  answer=$({
+    printf 'header = "Authorization: Token %s"\n' "$(env_of "$first" INFLUXDB_TOKEN | sed 's/[\\"]/\\&/g')"
+    printf 'data-urlencode = "org=%s"\n' "$(printf '%s' "$org" | sed 's/[\\"]/\\&/g')"
+    printf 'data-urlencode = "name=%s"\n' "$(printf '%s' "$bucket" | sed 's/[\\"]/\\&/g')"
+  } | curl -s -m 5 --noproxy "*" -G -K - "$1/api/v2/buckets")
+  case $answer in
+    *'"retentionRules"'*) ok "Token, Organisation $org und Bucket $bucket gelten dort." ;;
+    *'"unauthorized"'*)
+      say "Achtung: Das Token der Exporter gilt dort nicht. Vermutlich ist das eine andere InfluxDB als bisher,"
+      say "und deine Solarlog-Daten liegen nicht darin."
+      foreign_influx_hint ;;
+    *)
+      say "Achtung: Organisation $org oder Bucket $bucket gibt es dort nicht, oder das Token darf sie nicht lesen."
+      say "Vermutlich liegen deine Solarlog-Daten nicht in dieser InfluxDB."
+      foreign_influx_hint ;;
+  esac
+}
+
+foreign_influx_hint () {
+  say "Steigst du trotzdem um, schlagen Importe fehl, bis in der Oberfläche unter \"Datenbanken\" ein Bucket und"
+  say "ein Token dieser InfluxDB stehen. Der Hub liest dann neu ein, was noch auf dem FTP-Server liegt."
+  say "Ältere Daten übernimmt er nicht."
+}
+
 # Decides which InfluxDB the hub uses. Sets influx to its service in this file, or empty when
 # it runs elsewhere, and new_url when the address differs from the exporters' one.
 choose_influx () {
@@ -723,33 +879,49 @@ choose_influx () {
   fi
   version=$(influx_version_at "$url")
   own=$(influx_services | head -n 1)
+  say "Die Exporter schreiben nach $url ($([ -n "$version" ] && echo "InfluxDB $version" || echo "antwortet nicht"))."
+  say "  1) Diese Adresse weiter benutzen"
+  say "  2) Andere Adresse eingeben"
+  choices="same address"; number=2
+  # No default for an address that does not answer.
+  default=; if [ -n "$version" ]; then default=1; fi
   if [ -n "$own" ]; then
-    say "Die Exporter schreiben nach $url ($([ -n "$version" ] && echo "InfluxDB $version" || echo "antwortet nicht"))."
-    say "In dieser Compose-Datei steht außerdem der Dienst $own, Daten: $(influx_storage "$own")."
-    say "  1) $url weiter benutzen"
-    say "  2) $own auf diesem Rechner benutzen"
-    say "  0) Abbrechen"
-    ask "Welche InfluxDB soll der Hub benutzen?" 1
-    case $ANSWER in
-      1) ;;
-      2)
-        influx=$own; new_url=http://$own:8086
-        others=$(for name in $(service_images | cut -d' ' -f1); do
-          if ! printf '%s\n' "$EXPORTERS" | grep -qxF -- "$name" && [ "$(influx_url "$name")" = "$url" ]; then echo "$name"; fi
-        done | tr '\n' ' ')
-        if [ -n "$others" ]; then
-          say "Achtung: Diese Dienste schreiben weiter nach $url, bis du INFLUXDB_HOST bei ihnen änderst: $others"
-        fi
-        return 0 ;;
-      *) say "Nichts geändert."; return 1 ;;
-    esac
+    number=3; choices="$choices service"
+    say "  3) Dienst $own aus dieser Compose-Datei benutzen, Daten: $(influx_storage "$own")"
   fi
-  case $version in
-    2.*) return 0 ;;
-    "") error "Unter $url antwortet keine InfluxDB. Starte sie zuerst. Nichts geändert." ;;
-    *) error "Unter $url läuft InfluxDB $version. Der Hub braucht InfluxDB 2. Nichts geändert." ;;
+  for name in $(influx_containers); do
+    number=$((number + 1)); choices="$choices container:$name"
+    say "  $number) Laufenden Container $name auf diesem Rechner benutzen (InfluxDB $(container_influx_version "$name"))"
+  done
+  say "  0) Abbrechen"
+  ask "Welche InfluxDB soll der Hub benutzen?" "$default"
+  case $ANSWER in *[!0-9]* | ???* | "") choice= ;; 0) choice= ;; *)
+    # shellcheck disable=SC2086 # the choices are a list of words
+    choice=$(printf '%s\n' $choices | sed -n "${ANSWER}p") ;;
   esac
-  return 1
+  case $choice in
+    same)
+      case $version in
+        2.*) ;;
+        "") error "Unter $url antwortet keine InfluxDB. Starte sie zuerst oder gib eine andere Adresse ein. Nichts geändert."; return 1 ;;
+        *) error "Unter $url läuft InfluxDB $version. Der Hub braucht InfluxDB 2. Nichts geändert."; return 1 ;;
+      esac
+      check_influx_access "$url"
+      return 0 ;;
+    address)
+      ask_influx_address "$port" || return 1
+      check_influx_access "$new_url" ;;
+    service) influx=$own; new_url=http://$own:8086 ;;
+    container:*) use_influx_container "${choice#container:}" || return 1 ;;
+    *) say "Nichts geändert."; return 1 ;;
+  esac
+  if [ "$new_url" = "$url" ]; then return 0; fi
+  others=$(for name in $(service_images | cut -d' ' -f1); do
+    if ! printf '%s\n' "$EXPORTERS" | grep -qxF -- "$name" && [ "$(influx_url "$name")" = "$url" ]; then echo "$name"; fi
+  done | tr '\n' ' ')
+  if [ -n "$others" ]; then
+    say "Achtung: Diese Dienste schreiben weiter nach $url, bis du INFLUXDB_HOST und INFLUXDB_PORT bei ihnen änderst: $others"
+  fi
 }
 
 adjust_folders () {
@@ -787,7 +959,7 @@ merge_into_hub () {
   fi
   usable=$(usable_exporters)
   first=$(printf '%s\n' "$usable" | head -n 1)
-  new_url=
+  new_url=; join_network=
   choose_influx || return
   if [ -n "$influx" ]; then
     reason=$(influx_obstacle "$influx")
@@ -817,6 +989,7 @@ merge_into_hub () {
   if [ -z "$(dotenv_get ADMIN_PASSWORD)" ]; then ask_password; password=$ANSWER; else password=; fi
   if [ -n "$influx" ]; then check_influx_version "$influx" || return; fi
   fetch_image "$HUB_IMAGE" || return
+  check_network || return
   json=$(compose config --format json 2>/dev/null) || { error "Docker Compose ist zu alt. Nichts geändert."; return; }
   backup_files umstieg || { error "Sicherung fehlgeschlagen. Nichts geändert."; return; }
   # The way back starts exactly the exporters that ran before.
@@ -831,6 +1004,15 @@ merge_into_hub () {
     CONFIG=$old_config
     restore_files "$BACKUP"
     error "Die Einstellungen ließen sich nicht übernehmen. Der alte Stand ist wiederhergestellt."
+    return
+  fi
+  # What the host reaches may be closed to containers, for example by a firewall.
+  if [ -z "$influx" ] && [ -n "${new_url:-$url}" ] && ! compose run --rm --no-deps -T solarlog-hub node -e '
+    fetch(process.argv[1] + "/health", { signal: AbortSignal.timeout(10000) }).then(() => process.exit(0), () => process.exit(1))
+  ' "${new_url:-$url}"; then
+    CONFIG=$old_config
+    restore_files "$BACKUP"
+    error "Ein Container erreicht ${new_url:-$url} nicht, vielleicht wegen einer Firewall. Der alte Stand ist wiederhergestellt."
     return
   fi
 
@@ -935,6 +1117,8 @@ install_new () { # with-influxdb | existing-influxdb
   if [ -z "$(dotenv_get ADMIN_PASSWORD)" ]; then ask_password; password=$ANSWER; else password=; fi
 
   fetch_image "$HUB_IMAGE" || return
+  PROJECT=$(printf '%s' "${PWD##*/}" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
+  check_network || return
   new=$(mktemp) || return
   if ! download "$file" "$new"; then
     rm -f "$new"; error "Die Compose-Datei lässt sich nicht laden. Nichts geändert."; return
@@ -951,6 +1135,7 @@ install_new () { # with-influxdb | existing-influxdb
     done
   fi
   sed "s#^\([[:space:]]*image:\).*solarlog-hub.*#\1 $HUB_IMAGE#" "$new" > docker-compose.yml
+  if [ -n "$subnet" ]; then { printf '\nnetworks:\n'; write_network; } >> docker-compose.yml; fi
   chmod 644 docker-compose.yml
   rm -f "$new"
 
