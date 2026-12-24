@@ -8,11 +8,13 @@ import {
   buildInstallation,
   CONFIG_VERSION,
   isObject,
+  parseNotifications,
   parseStoredConfig,
   type DatabaseConfig,
   type Installation,
   type StoredConfig,
 } from "./schema.ts";
+import type { Notifications } from "./notifications.ts";
 import { upgradeConfig } from "./upgrade.ts";
 
 export const CONFIG_FILE = "config.json";
@@ -91,6 +93,7 @@ export class ConfigStore extends EventEmitter<ConfigEvents> {
       version: CONFIG_VERSION,
       databases: initial?.databases ?? [],
       installations: initial?.installations ?? [],
+      notifications: initial?.notifications ?? {},
     });
     await store.enqueue(() => store.persist(store.config));
     return store;
@@ -188,6 +191,18 @@ export class ConfigStore extends EventEmitter<ConfigEvents> {
     });
   }
 
+  get notifications(): Notifications {
+    return structuredClone(this.config.notifications);
+  }
+
+  updateNotifications(input: unknown): Promise<Notifications> {
+    return this.enqueue(async () => {
+      const notifications = parseNotifications(input, this.config.notifications);
+      await this.commit({ ...this.config, notifications });
+      return structuredClone(notifications);
+    });
+  }
+
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
     const run = this.queue.then(task, task);
     this.queue = run.catch(() => undefined);
@@ -205,7 +220,7 @@ export class ConfigStore extends EventEmitter<ConfigEvents> {
 }
 
 /** Writes a file readable only by this user; on failure the previous file stays as it was. */
-async function writeAtomically(path: string, text: string): Promise<void> {
+export async function writeAtomically(path: string, text: string): Promise<void> {
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
   try {
     const handle = await open(tmp, "w", 0o600);

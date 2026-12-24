@@ -20,6 +20,9 @@ interface FormState {
   password: SecretState;
   directory: string;
   plant: PlantState;
+  /** null = not chosen: on for own plants, off for observed ones */
+  alertsEnabled: boolean | null;
+  threshold: string;
 }
 
 const EMPTY: FormState = {
@@ -35,6 +38,8 @@ const EMPTY: FormState = {
   password: { mode: "set", value: "" },
   directory: "/",
   plant: EMPTY_PLANT,
+  alertsEnabled: null,
+  threshold: "",
 };
 
 function fromInstallation(i: Installation): FormState {
@@ -52,6 +57,8 @@ function fromInstallation(i: Installation): FormState {
     password: s.type === "ftp" && s.passwordSet ? { mode: "keep" } : { mode: "set", value: "" },
     directory: s.type === "http" ? "/" : s.directory,
     plant: plantState(i.plant),
+    alertsEnabled: i.alerts?.enabled ?? null,
+    threshold: String(i.alerts?.threshold ?? ""),
   };
 }
 
@@ -108,6 +115,7 @@ export function InstallationForm() {
       observed: form.observed,
       source: sourcePayload(form),
       plant: form.plant,
+      alerts: { enabled: form.alertsEnabled, threshold: form.threshold },
     };
     try {
       const saved = editing
@@ -164,6 +172,7 @@ export function InstallationForm() {
   if (loadError) return <Notice kind="error">Anlage konnte nicht geladen werden: {loadError}</Notice>;
   if (editing && !original) return <p className="muted">Lädt …</p>;
 
+  const alertsEnabled = form.alertsEnabled ?? !form.observed;
   const err = (key: string) => errors[key];
   const inv = (key: string) => (errors[key] ? true : undefined);
 
@@ -345,6 +354,40 @@ export function InstallationForm() {
           open={original?.plant !== undefined}
           onChange={(v) => set("plant", v)}
         />
+
+        <fieldset>
+          <legend>Warnungen</legend>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={alertsEnabled}
+              onChange={(e) => set("alertsEnabled", e.target.checked)}
+            />
+            Bei starken Abweichungen warnen
+          </label>
+          {alertsEnabled && (
+            <Field
+              id="threshold"
+              label="Schwelle für den Ertrag (%)"
+              error={err("alerts.threshold")}
+              hint="Warnt, wenn der Ertrag drei Tage lang darunter liegt, verglichen mit dem erwarteten Ertrag und den anderen Anlagen. Braucht Leistung und Standort bzw. zwei weitere Anlagen mit Leistung."
+            >
+              <input
+                id="threshold"
+                type="number"
+                min={10}
+                max={95}
+                placeholder="60"
+                value={form.threshold}
+                aria-invalid={inv("alerts.threshold")}
+                onChange={(e) => set("threshold", e.target.value)}
+              />
+            </Field>
+          )}
+          <p className="muted">
+            Empfänger richtest du unter <Link to="/alerts">Warnungen</Link> ein.
+          </p>
+        </fieldset>
 
         <div className="form-actions">
           <div className="actions">

@@ -12,10 +12,13 @@ export function createLogger(verbose: boolean, destination?: pino.DestinationStr
         paths: [
           "password",
           "token",
+          "userKey",
           "*.password",
           "*.token",
+          "*.userKey",
           "*.*.password",
           "*.*.token",
+          "*.*.userKey",
           "settings",
           "*.settings",
           "req.headers.cookie",

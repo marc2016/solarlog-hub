@@ -1,5 +1,7 @@
 import { findDriver } from "../database/registry.ts";
 import type { DatabaseDriver, DatabaseSettings } from "../database/types.ts";
+import { buildAlertSettings, type AlertSettings } from "./alerts.ts";
+import { buildNotifications, type Notifications } from "./notifications.ts";
 import { buildPlant, type Plant } from "./plant.ts";
 import { isObject, type FieldErrors } from "./validation.ts";
 
@@ -38,6 +40,7 @@ export interface Installation {
   plant?: Plant;
   /** Someone else's plant, shown apart from the own ones. Only stored when true. */
   observed?: true;
+  alerts?: AlertSettings;
 }
 
 /** One place the data is written to. `settings` holds the fields its driver describes. */
@@ -49,13 +52,14 @@ export interface DatabaseConfig {
   settings: DatabaseSettings;
 }
 
-export const CONFIG_VERSION = 5;
+export const CONFIG_VERSION = 6;
 
 export interface StoredConfig {
   version: typeof CONFIG_VERSION;
   /** Live values are read from the first enabled one. */
   databases: DatabaseConfig[];
   installations: Installation[];
+  notifications: Notifications;
 }
 
 export const DEFAULT_INTERVAL = 600;
@@ -115,6 +119,8 @@ export interface InstallationInput {
   /** Left out = keep, otherwise replaces all plant facts. */
   plant?: unknown;
   observed?: unknown;
+  /** Left out = keep. */
+  alerts?: unknown;
 }
 
 /**
@@ -146,6 +152,7 @@ export function buildInstallation(
   const source = buildSource(data.source, existing?.source, errors);
   const observed = buildFlag("observed", data.observed, existing?.observed, false, errors);
   const plant = buildPlant(data.plant, existing?.plant, errors);
+  const alerts = buildAlertSettings(data.alerts, existing?.alerts, errors);
 
   if (Object.keys(errors).length > 0) throw new ValidationError(errors);
   return {
@@ -156,6 +163,7 @@ export function buildInstallation(
     source: source!,
     ...(plant && { plant }),
     ...(observed && { observed }),
+    ...(alerts && { alerts }),
   };
 }
 
@@ -310,6 +318,14 @@ export function parseList<T extends { id: string }>(
   return result;
 }
 
+/** Validates the recipients of warnings and merges them over `existing`; see `buildNotifications`. */
+export function parseNotifications(input: unknown, existing: Notifications = {}): Notifications {
+  const errors: FieldErrors = {};
+  const notifications = buildNotifications(input, existing, errors);
+  if (Object.keys(errors).length > 0) throw new ValidationError(errors);
+  return notifications;
+}
+
 /** Strict check of a loaded config file. Throws with a description of the first problem. */
 export function parseStoredConfig(raw: unknown): StoredConfig {
   if (!isObject(raw)) throw new Error("config must be a JSON object");
@@ -319,5 +335,6 @@ export function parseStoredConfig(raw: unknown): StoredConfig {
     version: CONFIG_VERSION,
     databases: parseList(raw.databases, "databases", buildDatabase),
     installations: parseList(raw.installations, "installations", buildInstallation),
+    notifications: parseNotifications(raw.notifications ?? {}),
   };
 }

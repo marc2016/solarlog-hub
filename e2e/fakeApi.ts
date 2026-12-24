@@ -62,6 +62,11 @@ export class FakeApi {
   yieldData: Record<string, unknown> = {};
   revenue: Record<string, unknown> = {};
   comparison: Record<string, unknown> = {};
+  alerts: { alerts: Record<string, unknown>[]; deliveryErrors: Record<string, string> } = {
+    alerts: [],
+    deliveryErrors: {},
+  };
+  notifications: Record<string, unknown> = { email: null, pushover: null };
   calls: { method: string; path: string; body: unknown }[] = [];
   private overrides = new Map<string, Handler>();
 
@@ -162,6 +167,8 @@ export class FakeApi {
     if (path === "/api/session") return { authenticated: true, timezone: "Europe/Berlin" };
     if (path === "/api/logout") return null;
     if (path === "/api/status") return this.status;
+    if (path === "/api/alerts") return this.alerts;
+    if (path === "/api/notifications") return this.notifications;
     if (path === "/api/database-types") return DATABASE_TYPES;
     if (path.startsWith("/api/databases")) return this.handleDatabase(method, path, body);
     if (path === "/api/installations") {
