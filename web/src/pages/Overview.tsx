@@ -92,9 +92,16 @@ export function Overview() {
             aktualisiert sich alle 30 Sekunden
           </div>
         </div>
-        <Link to="/installations/new" className="btn btn-primary">
-          <PlusIcon /> Anlage hinzufügen
-        </Link>
+        <div className="actions">
+          {!firstRun && (
+            <Link to="/data" className="btn">
+              Datenbestand
+            </Link>
+          )}
+          <Link to="/installations/new" className="btn btn-primary">
+            <PlusIcon /> Anlage hinzufügen
+          </Link>
+        </div>
       </div>
       {error && <Notice kind="warn">Aktualisierung fehlgeschlagen: {error}</Notice>}
 

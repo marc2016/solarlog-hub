@@ -28,6 +28,16 @@ export class MemoryDatabase implements Database {
     return last ? DateTime.fromISO(last.time, { zone: "utc" }) : null;
   }
 
+  async firstRecord(system: string): Promise<DateTime | null> {
+    const [first] = this.rows("solarlog_min", system);
+    return first ? DateTime.fromISO(first.time, { zone: "utc" }) : null;
+  }
+
+  async recordedHours(system: string): Promise<DateTime[]> {
+    const hours = new Set(this.rows("solarlog_min", system).map((p) => p.time.slice(0, 13)));
+    return [...hours].map((h) => DateTime.fromISO(`${h}:00:00Z`, { zone: "utc" }));
+  }
+
   async write(points: PointData[]): Promise<void> {
     this.beforeWrite(points);
     this.writes++;

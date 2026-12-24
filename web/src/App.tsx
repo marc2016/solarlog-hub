@@ -5,6 +5,7 @@ import { Logo } from "./components/Icons.tsx";
 import { setTimeZone } from "./format.ts";
 import { Alerts } from "./pages/Alerts.tsx";
 import { DatabaseForm } from "./pages/DatabaseForm.tsx";
+import { Data } from "./pages/Data.tsx";
 import { Databases } from "./pages/Databases.tsx";
 import { InstallationDetail } from "./pages/InstallationDetail.tsx";
 import { InstallationForm } from "./pages/InstallationForm.tsx";
@@ -81,6 +82,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/alerts" element={<Alerts />} />
+          <Route path="/data" element={<Data />} />
           <Route path="/databases" element={<Databases />} />
           <Route path="/databases/new" element={<DatabaseForm />} />
           <Route path="/databases/:id/edit" element={<DatabaseForm />} />

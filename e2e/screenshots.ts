@@ -72,6 +72,31 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
     normal: 4.87,
     errors: [],
   };
+  const years = [2021, 2022, 2023, 2024, 2025, 2026];
+  const months = years
+    .flatMap((year) =>
+      Array.from({ length: 12 }, (_, m) => {
+        const month = `${year}-${String(m + 1).padStart(2, "0")}`;
+        const days = month === "2021-04" ? 19 : month === "2026-06" ? 20 : new Date(year, m + 1, 0).getDate();
+        const missing = month === "2023-11" ? 5 : month === "2024-08" ? 2 : 0;
+        return { month, days, recorded: days - missing, interrupted: 0, yieldOnly: 0, missing };
+      }),
+    )
+    .filter(({ month }) => month >= "2021-04" && month <= "2026-06");
+  const allDays = months.reduce((sum, m) => sum + m.days, 0);
+  api.coverage[inst.id] = {
+    firstRecord: "2021-04-12T09:40:00Z",
+    lastRecord: iso(NOW.getTime()),
+    firstYield: "2021-04-12",
+    since: "2021-04-12",
+    total: { days: allDays, recorded: allDays - 7, interrupted: 0, yieldOnly: 0, missing: 7 },
+    months,
+    gaps: [
+      { from: "2024-08-03", to: "2024-08-04", days: 2, kind: "missing" },
+      { from: "2023-11-14", to: "2023-11-18", days: 5, kind: "missing" },
+    ],
+    interruptions: [],
+  };
   api.revenue[inst.id] = {
     today: kwh * 0.0811,
     month: kwh * 1.7 * 20 * 0.0811,

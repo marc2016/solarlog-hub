@@ -549,6 +549,9 @@ th {
   font-weight: 550;
   font-size: 0.8rem;
 }
+td.wrap {
+  white-space: normal;
+}
 td.num,
 th.num {
   text-align: right;
@@ -643,6 +646,58 @@ details summary {
 }
 .u-legend {
   display: none;
+}
+
+/* ---- Stored data: years and months ---- */
+.coverage-grid {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px;
+  margin-top: 1.25rem;
+}
+.coverage-grid th,
+.coverage-grid td {
+  padding: 0;
+  border: 0;
+  text-align: center;
+}
+.coverage-grid th:first-child {
+  width: 2.6rem;
+  text-align: left;
+}
+.coverage-grid .narrow {
+  display: none;
+}
+.month {
+  height: 24px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.month-full {
+  background: var(--series-1);
+}
+.month-yield {
+  background: color-mix(in srgb, var(--series-1) 35%, var(--surface));
+}
+.month-gaps {
+  background: var(--warning);
+  color: #191919;
+}
+.month-empty {
+  background: var(--neutral-bg);
+  color: var(--text-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.coverage-list {
+  margin-top: 1.25rem;
+}
+.coverage-note {
+  margin: 1rem 0 0;
+  font-size: 0.85rem;
 }
 
 /* ---- Login ---- */
@@ -785,6 +840,12 @@ details summary {
   }
   .hero .value {
     font-size: 1.9rem;
+  }
+  .coverage-grid .wide {
+    display: none;
+  }
+  .coverage-grid .narrow {
+    display: inline;
   }
 }
 .err-text {
