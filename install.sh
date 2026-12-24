@@ -808,10 +808,21 @@ check_influx_access () { # URL
   } | curl -s -m 5 --noproxy "*" -G -K - "$1/api/v2/buckets")
   case $answer in
     *'"retentionRules"'*) ok "Token, Organisation $org und Bucket $bucket gelten dort." ;;
+    *'"unauthorized"'*)
+      say "Achtung: Das Token der Exporter gilt dort nicht. Vermutlich ist das eine andere InfluxDB als bisher,"
+      say "und deine Solarlog-Daten liegen nicht darin."
+      foreign_influx_hint ;;
     *)
-      say "Achtung: Token, Organisation $org oder Bucket $bucket gelten dort nicht."
-      say "Importe schlagen fehl, bis du sie in der Oberfläche unter \"Datenbanken\" berichtigst." ;;
+      say "Achtung: Organisation $org oder Bucket $bucket gibt es dort nicht, oder das Token darf sie nicht lesen."
+      say "Vermutlich liegen deine Solarlog-Daten nicht in dieser InfluxDB."
+      foreign_influx_hint ;;
   esac
+}
+
+foreign_influx_hint () {
+  say "Steigst du trotzdem um, schlagen Importe fehl, bis in der Oberfläche unter \"Datenbanken\" ein Bucket und"
+  say "ein Token dieser InfluxDB stehen. Der Hub liest dann neu ein, was noch auf dem FTP-Server liegt."
+  say "Ältere Daten übernimmt er nicht."
 }
 
 # Decides which InfluxDB the hub uses. Sets influx to its service in this file, or empty when

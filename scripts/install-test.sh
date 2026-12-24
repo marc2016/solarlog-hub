@@ -303,6 +303,15 @@ api GET /api/databases | grep -qF '"url":"http://host.docker.internal:18086"' ||
 run_script 2 j 0
 docker volume rm hubtest-copied_hub-data >/dev/null
 
+echo "   a container that is a different InfluxDB"
+sed -i 's/ci-token/other-token/' ./*.env
+run_script 1 4 n 0
+shows "Das Token der Exporter gilt dort nicht."; shows "Nichts geändert."
+sed -i 's/other-token/ci-token/; s/BUCKET=solarlog/BUCKET=missing/' ./*.env
+run_script 1 4 n 0
+shows "Bucket missing gibt es dort nicht"
+sed -i 's/BUCKET=missing/BUCKET=solarlog/' ./*.env
+
 echo "   or by its network"
 docker rm -f hubtest-remote >/dev/null
 docker network create hubtest-net >/dev/null
