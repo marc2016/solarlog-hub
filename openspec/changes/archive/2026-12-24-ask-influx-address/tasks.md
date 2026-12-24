@@ -5,3 +5,4 @@
 - [x] 1.3 Test with real containers
 - [x] 1.4 Migration guide
 - [x] 1.5 Offer running InfluxDB containers
+- [x] 1.6 Choose a range when Docker has none left for a network

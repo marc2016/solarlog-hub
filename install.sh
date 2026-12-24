@@ -449,6 +449,47 @@ fetch_image () {
   fi
 }
 
+# Docker gives every network its own address range and runs out of them after about 30.
+# Succeeds when a new one can be created.
+network_available () {
+  docker network create "solarlog-hub-test-$$" >/dev/null 2>&1 || return 1
+  docker network rm "solarlog-hub-test-$$" >/dev/null 2>&1
+}
+
+# Prints a range that neither Docker nor this machine uses.
+free_subnet () {
+  n=0
+  while [ $n -lt 256 ]; do
+    if ! { ip route || netstat -rn; } 2>/dev/null | grep -q "10\.231\.$n\." &&
+      docker network create --subnet "10.231.$n.0/24" "solarlog-hub-test-$$" >/dev/null 2>&1; then
+      docker network rm "solarlog-hub-test-$$" >/dev/null 2>&1
+      echo "10.231.$n.0/24"
+      return
+    fi
+    n=$((n + 1))
+  done
+}
+
+# Sets subnet when the default network of this compose file has to be created and Docker
+# has no range left for it. Fails when that cannot be solved here.
+check_network () {
+  subnet=
+  if docker network inspect "${PROJECT}_default" >/dev/null 2>&1 || network_available; then return 0; fi
+  # A range chosen in the compose file does not need a free one.
+  if printf '%s\n' "$CONFIG" | grep -q '^ *- subnet: '; then return 0; fi
+  subnet=$(free_subnet)
+  if [ -n "$subnet" ]; then
+    say "Docker hat keine freien Adressbereiche für Netzwerke mehr. Das neue Netzwerk bekommt fest $subnet."
+    return 0
+  fi
+  error "Docker kann kein Netzwerk mehr anlegen. \"docker network prune\" entfernt alle unbenutzten Netzwerke. Nichts geändert."
+  return 1
+}
+
+write_network () { # indentation is that of a top-level networks entry
+  printf '  default:\n    ipam:\n      config:\n        - subnet: %s\n' "$subnet"
+}
+
 wait_healthy () {
   printf 'Warte auf den Start '
   i=0
@@ -681,9 +722,9 @@ END
     echo "  # Bisherige Exporter, abgeschaltet"
     for name in $EXPORTERS; do printf '  %s:\n    profiles: ["exporter-alt"]\n' "$name"; done
     printf '\nvolumes:\n  hub-data:\n'
-    if [ -n "$join_network" ]; then
-      printf '\nnetworks:\n  influx-extern:\n    external: true\n    name: %s\n' "$join_network"
-    fi
+    if [ -n "$join_network$subnet" ]; then printf '\nnetworks:\n'; fi
+    if [ -n "$join_network" ]; then printf '  influx-extern:\n    external: true\n    name: %s\n' "$join_network"; fi
+    if [ -n "$subnet" ]; then write_network; fi
   } > "$OVERRIDE"
 }
 
@@ -948,6 +989,7 @@ merge_into_hub () {
   if [ -z "$(dotenv_get ADMIN_PASSWORD)" ]; then ask_password; password=$ANSWER; else password=; fi
   if [ -n "$influx" ]; then check_influx_version "$influx" || return; fi
   fetch_image "$HUB_IMAGE" || return
+  check_network || return
   json=$(compose config --format json 2>/dev/null) || { error "Docker Compose ist zu alt. Nichts geändert."; return; }
   backup_files umstieg || { error "Sicherung fehlgeschlagen. Nichts geändert."; return; }
   # The way back starts exactly the exporters that ran before.
@@ -1075,6 +1117,8 @@ install_new () { # with-influxdb | existing-influxdb
   if [ -z "$(dotenv_get ADMIN_PASSWORD)" ]; then ask_password; password=$ANSWER; else password=; fi
 
   fetch_image "$HUB_IMAGE" || return
+  PROJECT=$(printf '%s' "${PWD##*/}" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
+  check_network || return
   new=$(mktemp) || return
   if ! download "$file" "$new"; then
     rm -f "$new"; error "Die Compose-Datei lässt sich nicht laden. Nichts geändert."; return
@@ -1091,6 +1135,7 @@ install_new () { # with-influxdb | existing-influxdb
     done
   fi
   sed "s#^\([[:space:]]*image:\).*solarlog-hub.*#\1 $HUB_IMAGE#" "$new" > docker-compose.yml
+  if [ -n "$subnet" ]; then { printf '\nnetworks:\n'; write_network; } >> docker-compose.yml; fi
   chmod 644 docker-compose.yml
   rm -f "$new"
 

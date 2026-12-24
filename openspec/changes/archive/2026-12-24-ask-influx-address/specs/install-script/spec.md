@@ -37,3 +37,11 @@ The switch SHALL name the other services that keep writing to the exporters' old
 #### Scenario: Other services stay behind
 - **WHEN** the hub gets another address than the one that a further service writes to
 - **THEN** the script names this service before it asks for consent
+
+### Requirement: Docker network without a free range
+When Docker has no address range left for the network it has to create, the script SHALL give that network a range that neither Docker nor the machine uses, and SHALL say so. It SHALL NOT remove networks.
+
+#### Scenario: All ranges are used
+- **GIVEN** a machine on which `docker network create` fails for lack of address ranges
+- **WHEN** the user switches or installs the hub
+- **THEN** the hub starts in a network with a fixed range

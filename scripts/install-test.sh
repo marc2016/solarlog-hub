@@ -23,7 +23,8 @@ finish () {
     cd "$dir" && docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || true
   done
   docker rm -f hubtest-remote >/dev/null 2>&1 || true
-  docker network rm hubtest-net >/dev/null 2>&1 || true
+  # shellcheck disable=SC2046 # a list of ids
+  docker network rm $(docker network ls -q --filter name=hubtest-) >/dev/null 2>&1 || true
   # InfluxDB leaves files of its own user in the bind mount.
   cd / && docker run --rm -v "$WORK:/work" --entrypoint sh influxdb:2 -c "rm -rf /work/*" >/dev/null 2>&1; rm -rf "$WORK"
   exit $code
@@ -311,6 +312,29 @@ sed -i 's/other-token/ci-token/; s/BUCKET=solarlog/BUCKET=missing/' ./*.env
 run_script 1 4 n 0
 shows "Bucket missing gibt es dort nicht"
 sed -i 's/BUCKET=missing/BUCKET=solarlog/' ./*.env
+
+echo "   no address range left for a new Docker network"
+docker network rm hubtest-copied_default >/dev/null 2>&1 || true
+i=0
+while docker network create "hubtest-fill-$i" >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 300 ] || fail "networks do not run out"; done
+run_script 1 4 j "$PORT" 2 j 0
+shows "Das neue Netzwerk bekommt fest 10.231."; shows "Solarlog Hub läuft mit 2 Anlagen."
+docker network rm hubtest-copied_default >/dev/null 2>&1 || true
+docker volume rm hubtest-copied_hub-data >/dev/null
+cp docker-compose.yml without-subnet.yml
+printf 'networks:\n  default:\n    ipam:\n      config:\n        - subnet: 10.231.77.0/24\n' >> docker-compose.yml
+run_script 1 4 j "$PORT" 2 j 0
+shows "Solarlog Hub läuft mit 2 Anlagen."
+mv without-subnet.yml docker-compose.yml
+docker network rm hubtest-copied_default >/dev/null 2>&1 || true
+docker volume rm hubtest-copied_hub-data >/dev/null
+folder new-full
+run_script 1 j "$PORT" ci-password 0
+shows "Das neue Netzwerk bekommt fest 10.231."; shows "Solarlog Hub läuft."
+docker compose down -v >/dev/null 2>&1
+cd ../hubtest-copied
+# shellcheck disable=SC2046 # a list of ids
+docker network rm $(docker network ls -q --filter name=hubtest-fill-) >/dev/null
 
 echo "   or by its network"
 docker rm -f hubtest-remote >/dev/null
