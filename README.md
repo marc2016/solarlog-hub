@@ -72,6 +72,10 @@ Es listet auf, was es im Ordner und in Docker erkennt, und bietet in einem Menü
 installieren, vom Exporter umsteigen, aktualisieren oder zum Exporter zurückkehren. Vor jeder Änderung fragt es
 nach und sichert die Dateien in `solarlog-hub-sicherung/`. Volumes und gespeicherte Daten löscht es nie.
 
+Du lädst das Skript nur einmal: Bei jedem Start holt es sich selbst die neueste Fassung. Ohne Netz läuft die
+vorhandene weiter, mit `HUB_UPDATE=no sh install.sh` bleibt sie in jedem Fall. Den Hub aktualisiert es nur, wenn du
+das im Menü auswählst.
+
 ### Von Hand
 
 Die Compose-Datei startet den Hub zusammen mit InfluxDB 2.
