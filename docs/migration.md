@@ -17,6 +17,20 @@ Image des Exporters aus, eigene Anpassungen und weitere Dienste wie Grafana blei
 behält seinen Namen, zum Beispiel `solarlog-exporter`. Bei der Python-Version legt es zusätzlich eine
 `docker-compose.override.yml` mit Port, Passwort und Speicherort an.
 
+**Mehrere Exporter in einer Datei:** Lief für jede Anlage ein eigener Container der Python-Version, ersetzt das
+Skript alle durch einen Hub mit entsprechend vielen Anlagen. Die `docker-compose.yml` bleibt dabei unverändert. Die
+neue `docker-compose.override.yml` startet den Hub und schaltet die alten Exporter ab. Voraussetzung ist, dass alle in
+dieselbe Datenbank schreiben und jede Anlage einen eigenen `SOLAR_LOG_NAME` hat.
+
+**Umzug auf einen anderen Rechner:** Hast du den Ordner von einem anderen Rechner kopiert, zeigt das Skript, unter
+welcher Adresse die Exporter ihre InfluxDB suchen und ob dort eine antwortet. Beim Umstieg fragt es, ob der Hub diese
+weiter nutzen soll oder die aus der kopierten Compose-Datei. Stimmen die Pfade der Datenordner nicht mehr, bietet das
+Menü an, sie anzupassen. Stoppe die alte InfluxDB, bevor du ihren Datenordner kopierst, sonst können Daten fehlen.
+
+**`influxdb:latest`:** InfluxData hat angekündigt, unter `latest` InfluxDB 3 auszuliefern, das die Daten von
+Version 2 nicht lesen kann. Trage in deiner Compose-Datei besser `influxdb:2` ein. Das Skript prüft die Version vor
+dem Umstieg mehrerer Exporter.
+
 Startet der Hub nicht, bietet das Skript den Rückweg an. Später geht es mit **Zurück zum Exporter** im Menü.
 Kann es eine Installation nicht umstellen, nennt es den Grund und ändert nichts. Dann helfen die folgenden Schritte.
 
