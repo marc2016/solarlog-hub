@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs install.sh against real containers: switch from solarlog-exporter 2 and back,
-# a hub that does not start, switch from the Python version, refusal of InfluxDB 1, new installation and update.
+# a hub that does not start, switch from the Python version, refusal of InfluxDB 1,
+# several exporters in one file, new installation and update.
 #   HUB_IMAGE     image under test (default solarlog-hub:test)
 #   OLD_IMAGE     solarlog-exporter 2 (default ghcr.io/marc2016/solarlog-exporter:latest)
 #   PYTHON_IMAGE  Python version (default chrishrb/solarlog-exporter:latest)
@@ -19,9 +20,10 @@ finish () {
   code=$?
   if [ $code -ne 0 ]; then echo "Install script test FAILED"; cat "$WORK/out" 2>/dev/null || true; fi
   for dir in "$WORK"/hubtest-*/; do
-    cd "$dir" && docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+    cd "$dir" && docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || true
   done
-  cd / && rm -rf "$WORK"
+  # InfluxDB leaves files of its own user in the bind mount.
+  cd / && docker run --rm -v "$WORK:/work" --entrypoint sh influxdb:2 -c "rm -rf /work/*" >/dev/null 2>&1; rm -rf "$WORK"
   exit $code
 }
 trap finish EXIT
@@ -141,7 +143,86 @@ run_script 1 0
 shows "Der Exporter schreibt in eine InfluxDB 1."
 cmp -s docker-compose.yml original.yml || fail "compose file changed"
 
-echo "4. new installation"
+echo "4. several exporters next to other services"
+folder many
+cat > docker-compose.yml <<END
+x-exporter: &exporter
+  image: $PYTHON_IMAGE
+  restart: always
+  networks: [solar]
+services:
+  influxdb:
+    image: influxdb:latest
+    networks: [solar]
+    volumes: ["./influx:/var/lib/influxdb2"]
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ci
+      DOCKER_INFLUXDB_INIT_PASSWORD: ci-password
+      DOCKER_INFLUXDB_INIT_ORG: ci
+      DOCKER_INFLUXDB_INIT_BUCKET: solarlog
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ci-token
+  weather:
+    image: influxdb:2
+    entrypoint: ["sleep", "3600"]
+END
+for plant in Heggeweg Hemsack Werkstatt; do
+  cat >> docker-compose.yml <<END
+  exporter-$plant:
+    <<: *exporter
+    environment:
+      - SOLAR_LOG_NAME=$plant
+      - FTP_HOST=192.0.2.1
+      - FTP_USERNAME=$plant
+      - FTP_PASSWORD=ci-password\$\$1
+      - FTP_DIRECTORY=/$plant
+      - INFLUXDB_HOST=http://influxdb
+      - INFLUXDB_ORG=ci
+      - INFLUXDB_BUCKET=solarlog
+      - INFLUXDB_TOKEN=ci-token
+END
+done
+printf 'networks:\n  solar:\n' >> docker-compose.yml
+cp docker-compose.yml original.yml
+
+echo "   nothing created yet"
+run_script 0
+shows "keine Container"; shows "influx, nicht vorhanden"; shows "Hemsack (FTP 192.0.2.1)"
+shows "http://influxdb / ci / solarlog"
+no_secrets
+
+echo "   switch and back without any container"
+run_script 1 j "$PORT" ci-password 2 j 0
+shows "Achtung: influxdb läuft nicht"; shows "Solarlog Hub läuft mit 3 Anlagen."; shows "Vorher lief kein Exporter"
+no_secrets
+
+echo "   switch"
+docker compose up -d
+others=$(docker compose ps -q influxdb weather)
+run_script 1 j "$PORT" 0
+shows "Solarlog Hub läuft mit 3 Anlagen."; no_secrets
+cmp -s docker-compose.yml original.yml || fail "compose file changed"
+[ "$(docker compose ps -q influxdb weather)" = "$others" ] || fail "other services were touched"
+[ -z "$(docker compose --profile exporter-alt ps -aq exporter-Heggeweg)" ] || fail "an exporter is left"
+login ci-password
+api GET /api/installations | grep -q '"username":"Werkstatt".*"directory":"/Werkstatt"' || fail "FTP access not taken over"
+# shellcheck disable=SC2016 # a literal $
+docker compose exec -T solarlog-hub cat /data/config.json | grep -qF '"ci-password$1"' || fail "password with $ is wrong"
+id=$(api GET /api/databases | sed 's/.*"id":"\([^"]*\)".*/\1/')
+docker compose exec -T solarlog-hub node -e 'fetch("http://influxdb:8086/ping").then(() => process.exit(0), () => process.exit(1))' ||
+  fail "hub cannot reach InfluxDB"
+[ -n "$id" ] || fail "database not taken over"
+
+echo "   back, and again"
+run_script 2 j 0
+shows "Die Exporter sind wieder gestartet."
+[ ! -e docker-compose.override.yml ] || fail "override left behind"
+[ "$(docker compose ps -q | wc -l)" = 5 ] || fail "not all containers are back"
+run_script 1 j "$PORT" 0
+shows "Solarlog Hub läuft mit 3 Anlagen."
+docker compose --profile exporter-alt down -v >/dev/null 2>&1
+
+echo "5. new installation"
 folder new
 run_script 1 j "$PORT" ci-password 0
 shows "Solarlog Hub läuft."

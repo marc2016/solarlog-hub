@@ -154,9 +154,58 @@ service_block () {
     s && on'
 }
 
-# Value of an environment variable of the detected service
-service_env () {
-  service_block "$SERVICE" | sed -n "s/^      $1: //p" | head -n 1 | sed "s/^\"\(.*\)\"\$/\1/; s/^'\(.*\)'\$/\1/"
+# env_of SERVICE KEY: value of an environment variable. Compose writes $ as $$.
+env_of () {
+  service_block "$1" | sed -n "s/^      $2: //p" | head -n 1 |
+    sed "s/^\"\(.*\)\"\$/\1/; s/^'\(.*\)'\$/\1/; s/[$][$]/$/g"
+}
+
+service_env () { env_of "$SERVICE" "$1"; }
+
+# Exporters, one per line, that can be moved into a hub: only those with an FTP access ever imported.
+usable_exporters () {
+  for name in $EXPORTERS; do
+    if [ -n "$(env_of "$name" FTP_HOST)" ] && [ -n "$(env_of "$name" FTP_DIRECTORY)" ]; then echo "$name"; fi
+  done
+}
+
+plant_name () { name_=$(env_of "$1" SOLAR_LOG_NAME); echo "${name_:-PV-Anlage}"; }
+
+# "address / organisation / bucket" an exporter writes to, without credentials
+influx_target () {
+  url=$(env_of "$1" INFLUXDB_HOST | sed 's#^\([a-z]*://\)[^/@]*@#\1#')
+  org=$(env_of "$1" INFLUXDB_ORG)
+  bucket=$(env_of "$1" INFLUXDB_BUCKET)
+  echo "${url:-?} / ${org:-?} / ${bucket:-?}"
+}
+
+# Service of this compose file that an exporter writes to, or nothing
+influx_service () {
+  host=$(env_of "$1" INFLUXDB_HOST | sed 's#^[a-z]*://##; s#[:/].*##')
+  if [ -n "$host" ]; then service_images | cut -d' ' -f1 | grep -xF -- "$host"; fi
+}
+
+# Where an InfluxDB service keeps its data, and whether something is there
+influx_storage () {
+  mount=$(service_block "$1" | awk '
+    /^      - type: / { type = $3; source = "" }
+    /^        source: / { sub(/^        source: /, ""); source = $0 }
+    /^        target: \/var\/lib\/influxdb/ { print type, source; exit }')
+  source=${mount#* }
+  case $mount in
+    "") echo "kein Speicherort eingebunden, die Daten liegen nur im Container" ;;
+    bind*)
+      if [ ! -d "$source" ]; then echo "Ordner $source, nicht vorhanden"
+      elif [ -r "$source" ] && [ -z "$(ls -A "$source")" ]; then echo "Ordner $source, leer"
+      else echo "Ordner $source, vorhanden"; fi ;;
+    *)
+      volume=$(printf '%s\n' "$CONFIG" | awk -v key="  $source:" '
+        /^[^ ]/ { v = ($0 == "volumes:") }
+        v && /^  [^ ]/ { on = ($0 == key) }
+        v && on && /^    name: / { print $2 }')
+      if docker volume inspect "${volume:-$source}" >/dev/null 2>&1; then echo "Volume ${volume:-$source}, vorhanden"
+      else echo "Volume ${volume:-$source}, nicht vorhanden"; fi ;;
+  esac
 }
 
 has_data_mount () { service_block "$SERVICE" | grep -q '^        target: /data$'; }
@@ -190,9 +239,10 @@ is_node_image () {
 }
 
 # Sets COMPOSE_NAME, CONFIG, PROJECT, SERVICE, IMAGE and
-# KIND: empty (no compose file), other, several, exporter2, python, hub
+# KIND: empty (no compose file), other, several, pythons, exporter2, python, hub
+# EXPORTERS lists the services when KIND is pythons
 detect () {
-  COMPOSE_NAME=; CONFIG=; PROJECT=; SERVICE=; IMAGE=; KIND=empty
+  COMPOSE_NAME=; CONFIG=; PROJECT=; SERVICE=; IMAGE=; EXPORTERS=; KIND=empty
   for f in compose.yaml compose.yml docker-compose.yml docker-compose.yaml; do
     if [ -f "$f" ]; then COMPOSE_NAME=$f; break; fi
   done
@@ -210,7 +260,17 @@ detect () {
   case $(printf '%s' "$found" | grep -c .) in
     0) KIND=other; return ;;
     1) ;;
-    *) KIND=several; return ;;
+    *)
+      EXPORTERS=$(printf '%s\n' "$found" | cut -d' ' -f1)
+      KIND=pythons
+      # Version 2 and the hub hold several plants themselves, so mixing them needs a person.
+      while read -r name image; do
+        case $image in *solarlog[-_]hub*) KIND=several ;; esac
+        if [ -n "$(env_of "$name" ADMIN_PASSWORD)" ] || is_node_image "$image"; then KIND=several; fi
+      done <<END
+$found
+END
+      return ;;
   esac
   SERVICE=${found%% *}
   IMAGE=${found#* }
@@ -249,7 +309,7 @@ show_detected () {
       case $image in
         *solarlog[-_]exporter*)
           what="Solarlog Exporter"
-          if [ "$KIND" = python ]; then what="Solarlog Exporter, Python-Version"; fi
+          if [ "$KIND" = python ] || [ "$KIND" = pythons ]; then what="Solarlog Exporter, Python-Version"; fi
           if [ "$KIND" = exporter2 ]; then what="Solarlog Exporter 2"; fi ;;
         *solarlog[-_]hub*) what="Solarlog Hub" ;;
         *influxdb:1*) what="InfluxDB 1" ;;
@@ -259,7 +319,11 @@ show_detected () {
         *) what="Anderer Dienst" ;;
       esac
       say "    - $name: $what, $(container_state "$name") ($image)"
+      case $what in InfluxDB*) say "      Daten: $(influx_storage "$name")" ;; esac
     done
+    if [ -z "$(compose ps -aq 2>/dev/null)" ]; then
+      say "  Hinweis:       Zu dieser Datei gibt es auf diesem Rechner keine Container (Projekt $PROJECT)."
+    fi
     volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" | tr '\n' ' ')
     say "  Volumes:       ${volumes:-keine}"
   fi
@@ -278,7 +342,20 @@ show_detected () {
       host=$(service_env FTP_HOST)
       name=$(service_env SOLAR_LOG_NAME)
       say "  Anlagen:"
-      say "    - ${name:-PV-Anlage}${host:+ (FTP $host)}" ;;
+      say "    - ${name:-PV-Anlage}${host:+ (FTP $host)}"
+      say "  Datenbank:     $(influx_target "$SERVICE") (Adresse / Organisation / Bucket)" ;;
+    pythons)
+      usable=$(usable_exporters)
+      say "  Anlagen:"
+      for name in $EXPORTERS; do
+        if printf '%s\n' "$usable" | grep -qxF -- "$name"; then
+          say "    - $(plant_name "$name") (FTP $(env_of "$name" FTP_HOST))"
+        else
+          say "    - $(plant_name "$name") (ohne FTP_HOST oder FTP_DIRECTORY, Dienst $name)"
+        fi
+      done
+      say "  Datenbank (Adresse / Organisation / Bucket):"
+      for name in $EXPORTERS; do influx_target "$name"; done | sort -u | sed 's/^/    - /' ;;
   esac
 
   docker ps -a --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Image}}|{{.Label "com.docker.compose.project.working_dir"}}' |
@@ -330,6 +407,7 @@ show_address () {
   inner=$(service_env HTTP_PORT)
   port=$(compose port "$SERVICE" "${inner:-8080}" 2>/dev/null | head -n 1)
   port=${port##*:}
+  if [ -z "$port" ]; then port=$inner; fi # network_mode: host
   if [ -n "$port" ] && [ "$port" != 0 ]; then
     ip=$(hostname -I 2>/dev/null | awk '{ print $1 }')
     say "Weboberfläche: http://${ip:-<Adresse dieses Rechners>}:$port"
@@ -444,6 +522,195 @@ switch_to_hub () {
   show_address
 }
 
+# Prints why several exporters cannot be moved into one hub, or nothing.
+merge_obstacle () {
+  usable=$(usable_exporters)
+  if [ -z "$usable" ]; then
+    echo "Bei keinem Exporter sind FTP_HOST und FTP_DIRECTORY gesetzt."; return
+  fi
+  if [ "$(for name in $usable; do influx_target "$name"; done | sort -u | grep -c .)" != 1 ]; then
+    echo "Die Exporter schreiben in verschiedene Datenbanken. Der Hub schreibt alle Anlagen in dieselbe."; return
+  fi
+  twice=$(for name in $usable; do plant_name "$name"; done | tr '[:upper:]' '[:lower:]' | sort | uniq -d | tr '\n' ' ')
+  if [ -n "$twice" ]; then
+    echo "Mehrere Exporter haben denselben Namen in SOLAR_LOG_NAME: $twice"; return
+  fi
+  for f in compose.override.yaml compose.override.yml docker-compose.override.yml docker-compose.override.yaml; do
+    if [ -f "$f" ]; then echo "Es gibt schon eine Ergänzung $f."; return; fi
+  done
+}
+
+# Refuses an InfluxDB that is not version 2, whatever its tag says. `latest` may change.
+check_influx_version () { # SERVICE
+  id=$(container_id "$1")
+  if [ -n "$id" ]; then
+    image=$(docker inspect -f '{{.Image}}' "$id")
+  else
+    image=$(service_images | sed -n "s/^$1 //p")
+    docker image inspect "$image" >/dev/null 2>&1 || { say "Lade $image ..."; docker pull -q "$image" >/dev/null; }
+  fi
+  version=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$image" 2>/dev/null |
+    sed -n 's/^INFLUXDB_VERSION=//p')
+  case $version in
+    2.*) return 0 ;;
+    1.*) error "$1 ist eine InfluxDB $version. Der Hub braucht InfluxDB 2. Nichts geändert." ;;
+    *) error "$1 ($image) ist keine erkennbare InfluxDB 2. Trage in $COMPOSE_NAME das Image influxdb:2 ein, falls deine Daten von Version 2 stammen. Nichts geändert." ;;
+  esac
+  return 1
+}
+
+# The exporters stay in the compose file, but a profile keeps Compose from starting them.
+write_merge_override () { # PORT INFLUX_SERVICE
+  first=$(printf '%s\n' "$usable" | head -n 1)
+  block=$(service_block "$first")
+  mode=$(printf '%s\n' "$block" | sed -n 's/^    network_mode: //p')
+  inner=8080
+  if [ "$mode" = host ]; then inner=$1; fi
+  {
+    cat <<END
+$MARKER
+# Ein Hub ersetzt alle Exporter. Diese Datei löschen heißt: wieder der alte Stand.
+services:
+  solarlog-hub:
+    image: $HUB_IMAGE
+    restart: unless-stopped
+    environment:
+      ADMIN_PASSWORD: \${ADMIN_PASSWORD:?ADMIN_PASSWORD in .env setzen}
+      TIMEZONE: "$(zone=$(env_of "$first" TIMEZONE); echo "${zone:-Europe/Berlin}")"
+      DATA_DIR: /data
+      HTTP_PORT: "$inner"
+    volumes:
+      - hub-data:/data
+END
+    if [ "$mode" != host ]; then printf '    ports:\n      - "%s:8080"\n' "$1"; fi
+    if [ -n "$mode" ]; then
+      printf '    network_mode: %s\n' "$mode"
+    else
+      echo "    networks:"
+      for name in $usable; do
+        service_block "$name" | awk '/^    [^ ]/ { on = ($0 == "    networks:") } on && /^      [^ ].*:/ { sub(/:.*/, ""); print $1 }'
+      done | sort -u | sed 's/^/      - /'
+    fi
+    printf '%s\n' "$block" | awk '/^    [^ ]/ { on = ($0 == "    extra_hosts:") } on'
+    if [ -n "$2" ]; then
+      condition=service_started
+      if printf '%s\n' "$block" | grep -q 'condition: service_healthy'; then condition=service_healthy; fi
+      printf '    depends_on:\n      %s:\n        condition: %s\n' "$2" "$condition"
+    fi
+    echo
+    echo "  # Bisherige Exporter, abgeschaltet"
+    for name in $EXPORTERS; do printf '  %s:\n    profiles: ["exporter-alt"]\n' "$name"; done
+    printf '\nvolumes:\n  hub-data:\n'
+  } > "$OVERRIDE"
+}
+
+# Writes the hub's first config.json from the exporters' variables. They hold passwords and
+# therefore go through stdin. The format is the exporter's version 1, which every hub upgrades.
+# A config that a hub has already used is kept.
+# shellcheck disable=SC2016,SC2086 # JavaScript, and service names are words
+seed_config () { # JSON of docker compose config
+  printf '%s' "$1" | docker compose run --rm --no-deps -T solarlog-hub node -e '
+    const fs = require("fs"), { randomUUID } = require("crypto");
+    const path = "/data/config.json";
+    if (fs.existsSync(path) && JSON.parse(fs.readFileSync(path, "utf8")).version !== 1) process.exit(0);
+    const { services } = JSON.parse(fs.readFileSync(0, "utf8"));
+    // Compose writes $ as $$ so that its output can be read again.
+    const envs = process.argv.slice(1).map((name) => (key) =>
+      String(services[name].environment?.[key] ?? "").replaceAll("$$", "$"));
+    const [first] = envs;
+    let url = first("INFLUXDB_HOST").trim().replace(/\/+$/, "");
+    if (url && !/^https?:/i.test(url)) url = "http://" + url;
+    if (url && !/:\d+$/.test(url)) url += ":" + (first("INFLUXDB_PORT") || "8086");
+    const config = {
+      version: 1,
+      influx: { url, org: first("INFLUXDB_ORG"), bucket: first("INFLUXDB_BUCKET"), token: first("INFLUXDB_TOKEN") },
+      installations: envs.map((env) => ({
+        id: randomUUID(),
+        name: env("SOLAR_LOG_NAME").trim() || "PV-Anlage",
+        source: {
+          type: "ftp",
+          host: env("FTP_HOST"),
+          username: env("FTP_USERNAME"),
+          password: env("FTP_PASSWORD"),
+          directory: env("FTP_DIRECTORY"),
+        },
+      })),
+    };
+    fs.writeFileSync(path, JSON.stringify(config, null, 2), { mode: 0o600 });
+  ' $usable
+}
+
+merge_into_hub () {
+  title "Alle Exporter durch einen Solarlog Hub ersetzen"
+  reason=$(merge_obstacle)
+  if [ -n "$reason" ]; then
+    say "Das geht hier nicht automatisch: $reason"
+    say "Anleitung für Hand: $GUIDE"
+    return
+  fi
+  usable=$(usable_exporters)
+  first=$(printf '%s\n' "$usable" | head -n 1)
+  influx=$(influx_service "$first")
+  count=$(printf '%s\n' "$usable" | grep -c .)
+  say "Das passiert:"
+  say "  1. $OVERRIDE wird angelegt. $COMPOSE_NAME bleibt unverändert."
+  say "  2. Die Exporter werden beendet und nicht mehr gestartet."
+  say "  3. Ein Hub startet und übernimmt $count Anlagen mit FTP-Zugang und die Datenbank."
+  if [ "$count" != "$(printf '%s\n' "$EXPORTERS" | grep -c .)" ]; then
+    say "     Exporter ohne FTP_HOST oder FTP_DIRECTORY werden nicht übernommen."
+  fi
+  if [ -n "$influx" ] && [ "$(container_state "$influx")" != "läuft" ]; then
+    say "  Achtung: $influx läuft nicht und wird mitgestartet. Daten: $(influx_storage "$influx")."
+    say "  Fehlen die Daten hier, beginnt die Datenbank leer."
+  fi
+  for key in INFLUXDB_HOST INFLUXDB_ORG INFLUXDB_BUCKET INFLUXDB_TOKEN; do
+    if [ -z "$(env_of "$first" $key)" ]; then
+      say "  Achtung: $key fehlt. Die Datenbank trägst du danach in der Oberfläche ein."
+    fi
+  done
+  say "Andere Dienste, Volumes und gespeicherte Daten bleiben unverändert."
+  confirm "Jetzt umsteigen?" || return
+
+  ask_port; port=$ANSWER
+  if [ -z "$(dotenv_get ADMIN_PASSWORD)" ]; then ask_password; password=$ANSWER; else password=; fi
+  if [ -n "$influx" ]; then check_influx_version "$influx" || return; fi
+  fetch_image "$HUB_IMAGE" || return
+  json=$(compose config --format json 2>/dev/null) || { error "Docker Compose ist zu alt. Nichts geändert."; return; }
+  backup_files umstieg || { error "Sicherung fehlgeschlagen. Nichts geändert."; return; }
+  # The way back starts exactly the exporters that ran before.
+  for name in $EXPORTERS; do
+    if [ "$(container_state "$name")" != "nicht angelegt" ] && [ "$(container_state "$name")" != "gestoppt" ]; then echo "$name"; fi
+  done > "$BACKUP/exporter-liefen"
+
+  write_merge_override "$port" "$influx"
+  if [ -n "$password" ]; then dotenv_set ADMIN_PASSWORD "$password"; fi
+  old_config=$CONFIG
+  if ! CONFIG=$(compose config) || ! service_images | grep -qxF "solarlog-hub $HUB_IMAGE" || ! seed_config "$json"; then
+    CONFIG=$old_config
+    restore_files "$BACKUP"
+    error "Die Einstellungen ließen sich nicht übernehmen. Der alte Stand ist wiederhergestellt."
+    return
+  fi
+
+  exporters=$EXPORTERS
+  SERVICE=solarlog-hub; KIND=hub
+  # Removed, not only stopped, or `restart: always` brings them back. They hold no data.
+  remove_exporters "$exporters"
+  if ! compose up -d "$SERVICE" || ! wait_healthy; then
+    error "Der Hub ist nicht gestartet."
+    ask "Zurück zu den Exportern? (j/n)" j
+    case $ANSWER in [jJyY]*) restore_exporter "$BACKUP" ;; esac
+    return
+  fi
+  ok "Solarlog Hub läuft mit $(plants | grep -c .) Anlagen."
+  show_address
+}
+
+remove_exporters () {
+  # shellcheck disable=SC2086 # service names are words
+  compose --profile exporter-alt rm -sf $1
+}
+
 back_to_exporter () {
   title "Zurück zum Exporter"
   source=$(last_switch_backup)
@@ -457,6 +724,7 @@ back_to_exporter () {
 restore_exporter () { # BACKUP
   source=$1
   backup_files rueckweg || { error "Sicherung fehlgeschlagen. Nichts geändert."; return; }
+  if [ -f "$source/exporter-liefen" ]; then restore_exporters "$source"; return; fi
   id=$(container_id "$SERVICE")
   if [ -n "$id" ]; then
     compose stop "$SERVICE" || { error "Der Hub lässt sich nicht stoppen. Nichts geändert."; return; }
@@ -474,6 +742,20 @@ restore_exporter () { # BACKUP
   else
     error "Der Exporter ist nicht gestartet. Die alten Dateien liegen in $source."
   fi
+}
+
+# After merge_into_hub: the hub's volume stays, so its settings are there for another switch.
+restore_exporters () { # BACKUP
+  if ! compose rm -sf "$SERVICE"; then error "Der Hub lässt sich nicht beenden."; return; fi
+  restore_files "$1" || { error "Die alten Dateien liegen in $1."; return; }
+  running=$(cat "$1/exporter-liefen")
+  if [ -z "$running" ]; then
+    ok "Der alte Stand ist wiederhergestellt. Vorher lief kein Exporter, deshalb wurde keiner gestartet."
+    return
+  fi
+  # shellcheck disable=SC2086 # service names are words
+  if compose up -d $running; then ok "Die Exporter sind wieder gestartet."
+  else error "Die Exporter sind nicht gestartet. Die alten Dateien liegen in $1."; fi
 }
 
 update_hub () {
@@ -563,12 +845,14 @@ menu () {
     exporter2 | python)
       add switch "Auf Solarlog Hub umsteigen"
       add logs "Letzte Meldungen des Exporters zeigen" ;;
+    pythons)
+      add merge "Alle Exporter durch einen Solarlog Hub ersetzen" ;;
     hub)
       add update "Solarlog Hub aktualisieren"
       if [ -n "$(last_switch_backup)" ]; then add back "Zurück zum Exporter"; fi
       add logs "Letzte Meldungen des Hubs zeigen" ;;
     several)
-      say "  Hier laufen mehrere Solarlog-Dienste. Das stellt das Skript nicht automatisch um."
+      say "  Hier stehen Hub, Exporter 2 und Python-Version nebeneinander. Das stellt das Skript nicht automatisch um."
       say "  Anleitung: $GUIDE" ;;
     other)
       say "  In dieser Compose-Datei ist kein Solarlog Exporter. Starte das Skript in dessen Ordner,"
@@ -586,6 +870,7 @@ menu () {
     new) install_new with-influxdb ;;
     new_existing) install_new existing-influxdb ;;
     switch) switch_to_hub ;;
+    merge) merge_into_hub ;;
     back) back_to_exporter ;;
     update) update_hub ;;
     logs) show_logs ;;
