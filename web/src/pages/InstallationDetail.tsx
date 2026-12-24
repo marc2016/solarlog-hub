@@ -3,12 +3,14 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import {
   api,
   ApiError,
+  type Alerts,
   type DailyYield,
   type ImportStatus,
   type Installation,
   type LiveValues,
   type PowerCurve,
 } from "../api.ts";
+import { AlertList } from "../components/AlertList.tsx";
 import { Chart, SERIES_VARS, type ChartSeries } from "../components/Chart.tsx";
 import { Notice } from "../components/Field.tsx";
 import { BackIcon, RefreshIcon } from "../components/Icons.tsx";
@@ -54,6 +56,8 @@ export function InstallationDetail() {
     id,
     dataVersion,
   ]);
+
+  const alerts = usePolling(() => api<Alerts>("GET", "/api/alerts"), 60_000, [id]);
 
   // While an import runs, poll the status quickly; when it ends, reload the data.
   const running = status.data?.running ?? false;
@@ -120,6 +124,8 @@ export function InstallationDetail() {
       </div>
       {flash && <Notice kind="ok">{flash}</Notice>}
       {importMsg && <Notice kind={importMsg.kind}>{importMsg.text}</Notice>}
+
+      <AlertList alerts={(alerts.data?.alerts ?? []).filter((a) => a.installationId === id)} linked={false} />
 
       <div className="grid-2">
         <section className="card" aria-labelledby="now-title">

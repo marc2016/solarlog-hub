@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { api, setUnauthorizedHandler } from "./api.ts";
 import { Logo } from "./components/Icons.tsx";
 import { setTimeZone } from "./format.ts";
+import { Alerts } from "./pages/Alerts.tsx";
 import { DatabaseForm } from "./pages/DatabaseForm.tsx";
 import { Databases } from "./pages/Databases.tsx";
 import { InstallationDetail } from "./pages/InstallationDetail.tsx";
@@ -69,6 +70,7 @@ export function App() {
               Übersicht
             </NavLink>
             <NavLink to="/databases">Datenbanken</NavLink>
+            <NavLink to="/alerts">Warnungen</NavLink>
           </nav>
           <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
             Abmelden
@@ -78,6 +80,7 @@ export function App() {
       <main>
         <Routes>
           <Route path="/" element={<Overview />} />
+          <Route path="/alerts" element={<Alerts />} />
           <Route path="/databases" element={<Databases />} />
           <Route path="/databases/new" element={<DatabaseForm />} />
           <Route path="/databases/:id/edit" element={<DatabaseForm />} />

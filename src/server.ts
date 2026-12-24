@@ -1,9 +1,11 @@
 import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
+import { AlertMonitor } from "./alerts/monitor.ts";
 import { openConfig } from "./config/open.ts";
 import type { ConfigStore } from "./config/store.ts";
 import type { Env } from "./env.ts";
 import { buildApp, type AppState } from "./http/app.ts";
+import { registerAlertRoutes } from "./http/routes/alerts.ts";
 import { registerDatabaseRoutes } from "./http/routes/databases.ts";
 import { registerInstallationRoutes } from "./http/routes/installations.ts";
 import { registerLiveRoutes } from "./http/routes/live.ts";
@@ -48,6 +50,15 @@ export async function startServer(
     },
     logger,
   );
+  const reference = new ReferenceData(env.timezone);
+  const monitor = await AlertMonitor.open(env.dataDir, {
+    store,
+    live,
+    reference,
+    status: (id) => scheduler.status(id),
+    zone: env.timezone,
+    logger,
+  });
   const state: AppState = { shuttingDown: false };
   const app = await buildApp(
     {
@@ -60,13 +71,15 @@ export async function startServer(
         registerInstallationRoutes(a, { store });
         registerDatabaseRoutes(a, { store });
         registerStatusRoutes(a, scheduler);
-        registerLiveRoutes(a, store, live, new ReferenceData(env.timezone));
+        registerLiveRoutes(a, store, live, reference);
+        registerAlertRoutes(a, { store, monitor });
       },
     },
     state,
   );
   await app.listen({ host: "0.0.0.0", port: env.httpPort });
   scheduler.start();
+  monitor.start();
   logger.info(`${store.installations.length} installation(s) configured; web UI on port ${env.httpPort}`);
 
   let stopping: Promise<void> | undefined;
@@ -75,8 +88,10 @@ export async function startServer(
       state.shuttingDown = true;
       logger.info("Shutting down");
       const closing = app.close(); // stop accepting connections
+      const checked = monitor.stop(timeoutMs);
       const finished = await scheduler.stop(timeoutMs);
       if (!finished) logger.warn(`Imports still running after ${timeoutMs / 1000} s, exiting anyway`);
+      await checked;
       await closing;
     })());
 

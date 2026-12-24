@@ -48,8 +48,9 @@ export function databaseFromInflux(
 export function upgradeConfig(raw: Record<string, unknown>, notices: string[]): StoredConfig {
   if (raw.version === 1) return upgradeExporterConfig(raw, notices);
   // Version 3 added the optional plant facts, version 4 the source http and `observed`,
-  // version 5 the site of a plant.
-  if (typeof raw.version === "number" && [2, 3, 4].includes(raw.version))
+  // version 5 the site of a plant,
+  // version 6 the recipients of warnings and the warning settings of a plant.
+  if (typeof raw.version === "number" && [2, 3, 4, 5].includes(raw.version))
     return parseStoredConfig({ ...raw, version: CONFIG_VERSION });
   throw new Error(`unsupported config version ${JSON.stringify(raw.version)}`);
 }
@@ -59,5 +60,5 @@ function upgradeExporterConfig(raw: Record<string, unknown>, notices: string[]):
   if (!isObject(raw.influx)) throw new Error("influx section missing");
   const installations = parseList(raw.installations, "installations", buildInstallation);
   const database = databaseFromInflux(raw.influx, "solarlog-exporter", notices);
-  return { version: CONFIG_VERSION, databases: database ? [database] : [], installations };
+  return { version: CONFIG_VERSION, databases: database ? [database] : [], installations, notifications: {} };
 }

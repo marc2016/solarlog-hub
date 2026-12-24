@@ -63,6 +63,7 @@ export interface Installation {
   plant?: Plant;
   /** Someone else's plant. */
   observed?: true;
+  alerts?: { enabled?: boolean; threshold?: number };
   warning?: string;
 }
 
@@ -166,6 +167,34 @@ export interface Comparison {
   share: number | null;
   normal: number | null;
   errors: string[];
+}
+
+/** A warning that is active now (see src/alerts/monitor.ts). */
+export interface Alert {
+  installationId: string;
+  installation: string;
+  kind: "yield" | "peers" | "inverter" | "data";
+  text: string;
+  since: string;
+}
+export interface Alerts {
+  alerts: Alert[];
+  deliveryErrors: { email?: string; pushover?: string };
+}
+
+export type SmtpSecurity = "starttls" | "tls" | "none";
+export interface Notifications {
+  email: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    security: SmtpSecurity;
+    username: string;
+    passwordSet: boolean;
+    from: string;
+    to: string[];
+  } | null;
+  pushover: { enabled: boolean; tokenSet: boolean; userKeySet: boolean } | null;
 }
 
 export type TestResult =

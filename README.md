@@ -20,6 +20,7 @@ flowchart LR
 
 - **Mehrere Anlagen:** Jede hat ihren eigenen FTP-Zugang und ihr eigenes Abfrageintervall.
 - **Weboberfläche:** Anlagen und Datenbank einrichten, Verbindung testen, aktuelle Leistung und Erträge ansehen.
+- **Warnungen:** Eine E-Mail oder Pushover-Nachricht, wenn der Ertrag einbricht, ein Wechselrichter ausfällt oder keine Daten mehr ankommen.
 - **Offen für weitere Datenbanken:** InfluxDB 2 ist die erste, andere lassen sich ergänzen.
 
 Solarlog Hub ist der Nachfolger von [solarlog-exporter](https://github.com/marc2016/solarlog-exporter).
@@ -85,6 +86,28 @@ ist, zeigt **Verbindung testen**. Geräte ab Firmware 3 bieten nur eine JSON-Sch
 liest. Mit **Fremde Anlage, nur zur Beobachtung** erscheint sie getrennt von deinen eigenen. Frag den Betreiber,
 bevor du seine Anlage regelmäßig abrufst.
 
+### Warnungen
+
+Unter **Warnungen** trägst du ein, wohin Meldungen gehen, und schickst dir eine Testnachricht. Der Hub prüft jede
+Stunde:
+
+| Warnung | Wann | Voraussetzung |
+|---|---|---|
+| Ertrag zu niedrig | Drei Tage unter 60 % des erwarteten Ertrags | Leistung, Standort, Neigung und Ausrichtung |
+| Schlechter als die anderen Anlagen | Drei Tage unter 60 % ihres Mittels je kWp | Leistung, dazu mindestens zwei weitere Anlagen mit Leistung |
+| Wechselrichter liefert nichts | Zwei Stunden ohne Leistung, während die anderen Strom erzeugen | Mindestens zwei Wechselrichter |
+| Keine neuen Daten | Länger als 24 Stunden plus Abfrageintervall | Automatischer Import |
+
+Für jede Störung kommt eine Meldung und später eine Entwarnung. Tage, an denen kaum Ertrag zu erwarten ist, zählen
+nicht. Schnee und Schatten können trotzdem eine Warnung auslösen. Schwelle und Ein/Aus stellst du je Anlage ein, bei
+fremden Anlagen sind Warnungen anfangs aus. Aktuelle Warnungen zeigt die Oberfläche auch ohne Empfänger.
+
+- **E-Mail:** Du brauchst die SMTP-Zugangsdaten eines Postfachs. Manche Anbieter verlangen dafür ein App-Passwort.
+- **Pushover:** Lege auf [pushover.net](https://pushover.net/) eine Anwendung an und trage ihr Token und deinen
+  Benutzerschlüssel ein. Name der Anlage und Text der Warnung gehen dann an Pushover.
+
+<img src="docs/ui-alerts.png" width="600" alt="Seite Warnungen mit einem ausgefallenen Wechselrichter und den Empfängern">
+
 ### Weitere Compose-Beispiele
 
 | Datei | Wofür |
@@ -101,7 +124,7 @@ bleiben erhalten. Die Schritte von Hand und der Weg zurück stehen in [docs/migr
 
 ## Einstellungen
 
-Anlagen und Datenbanken stehen in `/data/config.json` und werden in der Oberfläche bearbeitet. Nur der
+Anlagen, Datenbanken und Empfänger von Warnungen stehen in `/data/config.json` und werden in der Oberfläche bearbeitet. Nur der
 Dienst selbst wird über Umgebungsvariablen eingestellt:
 
 | Variable | Standard | Bedeutung |
@@ -113,7 +136,7 @@ Dienst selbst wird über Umgebungsvariablen eingestellt:
 | `TRUST_PROXY` | `false` | `true` hinter einem Reverse Proxy, damit Adresse und HTTPS erkannt werden |
 | `VERBOSE` | `false` | Ausführliches Protokoll |
 
-**Sicherheit:** `config.json` enthält FTP-Passwörter und Datenbank-Token im Klartext, lesbar nur für den
+**Sicherheit:** `config.json` enthält FTP-Passwörter, Datenbank-Token und die Zugänge für E-Mail und Pushover im Klartext, lesbar nur für den
 Benutzer des Containers. Schütze das Volume und seine Sicherungen. Die Oberfläche spricht nur HTTP. Für
 den Zugriff von außerhalb des Heimnetzes gehört ein Reverse Proxy mit TLS davor.
 

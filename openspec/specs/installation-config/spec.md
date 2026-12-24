@@ -127,3 +127,10 @@ The optional plant facts SHALL include latitude, longitude, tilt (0–90 degrees
 #### Scenario: Incomplete site
 - **WHEN** the user enters only the latitude
 - **THEN** the request is rejected with `400` and names each missing field
+
+### Requirement: Warning settings of a plant
+An installation SHALL have optional settings for warnings: whether they are on, and the threshold in percent (10–95). Without them, warnings SHALL be on for own plants and off for observed ones, with a threshold of 60 %.
+
+#### Scenario: Older configuration
+- **WHEN** a `config.json` of version 5 is loaded
+- **THEN** it is upgraded to version 6 without recipients, and all installations keep their settings

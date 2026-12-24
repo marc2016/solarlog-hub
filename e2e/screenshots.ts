@@ -151,6 +151,37 @@ test("database", async ({ page }) => {
   await page.screenshot({ path: file("database"), fullPage: true });
 });
 
+test("warnings", async ({ page }) => {
+  const api = new FakeApi();
+  api.alerts.alerts = [
+    {
+      installationId: "id-1",
+      installation: "Hausdach",
+      kind: "inverter",
+      text: "Wechselrichter WR 2 liefert nichts, während die anderen Strom erzeugen.",
+      since: iso(NOW.getTime() - 40 * MINUTE),
+    },
+  ];
+  api.notifications = {
+    email: {
+      enabled: true,
+      host: "smtp.example.org",
+      port: 587,
+      security: "starttls",
+      username: "hub@example.org",
+      passwordSet: true,
+      from: "hub@example.org",
+      to: ["ich@example.org", "du@example.org"],
+    },
+    pushover: { enabled: true, tokenSet: true, userKeySet: true },
+  };
+  await page.clock.setFixedTime(CLOCK);
+  await api.install(page);
+  await page.goto("/alerts");
+  await page.getByLabel("Absender").waitFor();
+  await page.screenshot({ path: file("alerts"), fullPage: true });
+});
+
 test("phone", async ({ page }) => {
   const roof = await setup(page);
   await page.setViewportSize({ width: 390, height: 844 });

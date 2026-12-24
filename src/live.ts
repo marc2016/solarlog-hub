@@ -96,6 +96,11 @@ export class LiveData {
     });
   }
 
+  /** Time of the newest stored record, or null when there is none. */
+  lastRecord(database: DatabaseConfig, system: string): Promise<DateTime | null> {
+    return this.query(database, "last", system, (db) => db.lastRecord(system));
+  }
+
   /** Local day bounds; `date` is yyyy-MM-dd or undefined for today. Returns null for an invalid date. */
   dayBounds(date: string | undefined): { date: string; start: DateTime; stop: DateTime } | null {
     const day =

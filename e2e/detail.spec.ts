@@ -106,6 +106,7 @@ test("phone width: no horizontal scrolling", async ({ page }) => {
     `/installations/${inst.id}/edit`,
     "/databases",
     "/databases/db-1/edit",
+    "/alerts",
   ]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
