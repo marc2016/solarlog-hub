@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { api, setUnauthorizedHandler } from "./api.ts";
 import { AlertBell } from "./components/AlertBell.tsx";
 import { Logo } from "./components/Icons.tsx";
+import { QuickSearch } from "./components/QuickSearch.tsx";
 import { setTimeZone } from "./format.ts";
 import { Alerts } from "./pages/Alerts.tsx";
 import { DatabaseForm } from "./pages/DatabaseForm.tsx";
@@ -75,6 +76,7 @@ export function App() {
             <NavLink to="/alerts">Warnungen</NavLink>
           </nav>
           <div className="topbar-actions">
+            <QuickSearch />
             <AlertBell />
             <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
               Abmelden

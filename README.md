@@ -43,6 +43,9 @@ gesendet. Ohne diese Angaben fragt der Hub dort nichts ab.
 Der **Datenbestand** zeigt, seit wann Daten gespeichert sind und welche Tage fehlen. Nächte zählen nicht als Lücke.
 Alle Anlagen im Vergleich stehen unter **Datenbestand** in der Übersicht.
 
+**Schnellsuche:** Die Lupe oben auf jeder Seite, die Taste `/` oder Strg+K öffnet die Suche. Ein paar Buchstaben des
+Namens und Enter führen zur Anlage.
+
 ![Anlagenseite mit Leistungskurve, Tageserträgen und Wechselrichtern](docs/ui-detail.png)
 
 **Einrichten:** FTP-Zugang und Datenbanken trägst du in der Oberfläche ein und testest sie dort.
