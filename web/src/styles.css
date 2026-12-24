@@ -173,6 +173,18 @@ code {
   align-items: center;
   gap: 0.25rem;
 }
+.account {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+@media (max-width: 760px) {
+  .account {
+    display: none;
+  }
+}
 .bell {
   position: relative;
   padding-inline: 0.6rem;
@@ -915,4 +927,14 @@ details summary {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+/* Four entries side by side on a small phone */
+@media (max-width: 400px) {
+  .nav {
+    gap: 0;
+  }
+  .nav a {
+    padding-inline: 0.3rem;
+    font-size: 0.87rem;
+  }
 }

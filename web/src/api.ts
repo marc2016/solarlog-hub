@@ -35,6 +35,22 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 
 // ---- API types (mirror the server responses) ----
 
+/** `read` only looks, `write` may change everything (see src/users.ts). */
+export type Role = "read" | "write";
+export interface Account {
+  name: string;
+  role: Role;
+}
+export interface Session {
+  timezone: string;
+  user: Account;
+}
+export interface User extends Account {
+  id: string;
+  /** `admin`, whose password is ADMIN_PASSWORD. */
+  builtIn?: true;
+}
+
 export type PublicSource =
   | { type: "ftp"; host: string; port: number; username: string; directory: string; passwordSet: boolean }
   | { type: "local"; directory: string }

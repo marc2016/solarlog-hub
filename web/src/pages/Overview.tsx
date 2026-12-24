@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useCanWrite } from "../account.ts";
 import { api, type Database, type ImportStatus, type Installation, type LiveValues } from "../api.ts";
 import { Notice } from "../components/Field.tsx";
 import { AlertIcon, PlusIcon } from "../components/Icons.tsx";
@@ -49,6 +50,7 @@ export function sourceLabel(inst: Installation): string {
 }
 
 export function Overview() {
+  const canWrite = useCanWrite();
   const { data, error, loading } = usePolling(loadOverview, 30_000);
 
   if (loading && !data) return <p className="muted">Lädt …</p>;
@@ -88,14 +90,21 @@ export function Overview() {
               Datenbestand
             </Link>
           )}
-          <Link to="/installations/new" className="btn btn-primary">
-            <PlusIcon /> Anlage hinzufügen
-          </Link>
+          {canWrite && (
+            <Link to="/installations/new" className="btn btn-primary">
+              <PlusIcon /> Anlage hinzufügen
+            </Link>
+          )}
         </div>
       </div>
       {error && <Notice kind="warn">Aktualisierung fehlgeschlagen: {error}</Notice>}
 
-      {firstRun && (
+      {firstRun && !canWrite && (
+        <Notice kind="info">
+          Der Hub ist noch nicht fertig eingerichtet. Das kann nur ein Benutzer mit Schreibrechten.
+        </Notice>
+      )}
+      {firstRun && canWrite && (
         <section className="card" aria-labelledby="setup-title">
           <h2 id="setup-title">Einrichtung</h2>
           <ol className="steps">

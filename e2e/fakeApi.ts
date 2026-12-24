@@ -56,6 +56,8 @@ const NO_COVERAGE = {
 type Handler = (route: Route, body: unknown) => unknown | Promise<unknown>;
 
 export class FakeApi {
+  /** Who is logged in. */
+  user: { name: string; role: "read" | "write" } = { name: "admin", role: "write" };
   installations: FakeInstallation[] = [];
   databases: FakeDatabase[] = [
     {
@@ -176,7 +178,7 @@ export class FakeApi {
   }
 
   private handle(method: string, path: string, url: URL, body: unknown): unknown {
-    if (path === "/api/session") return { authenticated: true, timezone: "Europe/Berlin" };
+    if (path === "/api/session") return { authenticated: true, timezone: "Europe/Berlin", user: this.user };
     if (path === "/api/logout") return null;
     if (path === "/api/status") return this.status;
     if (path === "/api/alerts") return this.alerts;

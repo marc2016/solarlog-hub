@@ -54,7 +54,7 @@ docker compose up -d --remove-orphans
 Hast du die alte Datei angepasst, etwa mit einem anderen Port oder einem Ordner mit Solar-Log-Dateien,
 übernimm diese Zeilen in die neue Datei.
 
-**So prüfst du, ob es geklappt hat:** Öffne `http://<host>:8080` und melde dich mit demselben Passwort an.
+**So prüfst du, ob es geklappt hat:** Öffne `http://<host>:8080` und melde dich als `admin` mit demselben Passwort an.
 Die Anlagen sind da, unter **Datenbanken** steht deine InfluxDB, und der letzte Import ist erfolgreich.
 
 Beim ersten Start wandelt der Hub die `config.json` um und legt das Original als `config.v1.json`
