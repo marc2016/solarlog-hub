@@ -1,0 +1,152 @@
+#!/bin/sh
+# Runs install.sh against real containers: switch from solarlog-exporter 2 and back,
+# a hub that does not start, switch from the Python version, refusal of InfluxDB 1, new installation and update.
+#   HUB_IMAGE     image under test (default solarlog-hub:test)
+#   OLD_IMAGE     solarlog-exporter 2 (default ghcr.io/marc2016/solarlog-exporter:latest)
+#   PYTHON_IMAGE  Python version (default chrishrb/solarlog-exporter:latest)
+set -eu
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+export HUB_IMAGE="${HUB_IMAGE:-solarlog-hub:test}"
+export HUB_SOURCE="file://$ROOT"
+OLD_IMAGE="${OLD_IMAGE:-ghcr.io/marc2016/solarlog-exporter:latest}"
+PYTHON_IMAGE="${PYTHON_IMAGE:-chrishrb/solarlog-exporter:latest}"
+PORT=${TEST_PORT:-18081}
+BASE=http://localhost:$PORT
+
+WORK=$(mktemp -d)
+finish () {
+  code=$?
+  if [ $code -ne 0 ]; then echo "Install script test FAILED"; cat "$WORK/out" 2>/dev/null || true; fi
+  for dir in "$WORK"/hubtest-*/; do
+    cd "$dir" && docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+  done
+  cd / && rm -rf "$WORK"
+  exit $code
+}
+trap finish EXIT
+
+fail () { echo "$1"; exit 1; }
+folder () { mkdir "$WORK/hubtest-$1"; cd "$WORK/hubtest-$1"; }
+# One argument per line of input
+run_script () { printf '%s\n' "$@" | sh "$ROOT/install.sh" > "$WORK/out" 2>&1; }
+shows () { grep -qF -- "$1" "$WORK/out" || fail "output lacks: $1"; }
+api () { # METHOD PATH [JSON]
+  curl -sf -b "$WORK/cookies" -c "$WORK/cookies" -X "$1" -H "Origin: $BASE" \
+    -H 'Content-Type: application/json' ${3:+-d "$3"} "$BASE$2"
+}
+login () {
+  rm -f "$WORK/cookies"
+  i=0
+  until api POST /api/login "{\"password\":\"$1\"}" >/dev/null; do
+    i=$((i + 1)); [ $i -le 60 ] || fail "login did not succeed"; sleep 1
+  done
+}
+no_secrets () { if grep -qF -e ci-token -e ci-password "$WORK/out"; then fail "output shows a secret"; fi; }
+
+echo "1. solarlog-exporter 2 in an adapted compose file"
+folder exporter
+sed -e "s#image: .*solarlog-exporter.*#image: $OLD_IMAGE#" -e "s/8080:8080/$PORT:8080/" \
+  -e "s#- exporter-data:/data#&\n      - $ROOT/tests/assets:/solarlog:ro#" \
+  "$ROOT/tests/migration/docker-compose.exporter.yml" > docker-compose.yml
+sed -i 's/^services:/services:\n  extra:\n    image: influxdb:2\n    entrypoint: ["sleep", "3600"]/' docker-compose.yml
+printf 'ADMIN_PASSWORD=ci-password\nINFLUXDB_PASSWORD=ci-password\nINFLUXDB_TOKEN=ci-token' > .env
+cp docker-compose.yml original.yml
+docker compose up -d
+login ci-password
+api POST /api/installations '{"name":"Hausdach","intervalSeconds":3600,"source":{"type":"local","directory":"/solarlog"}}' >/dev/null
+installations=$(api GET /api/installations)
+others=$(docker compose ps -q influxdb extra)
+
+echo "   listed, and unchanged without consent"
+run_script 1 n 0
+shows "Solarlog Exporter 2, läuft"; shows "Hausdach (Ordner)"; shows "InfluxDB 2, läuft"
+no_secrets
+cmp -s docker-compose.yml original.yml || fail "compose file changed without consent"
+
+echo "   switch"
+run_script 1 j 0
+shows "Solarlog Hub läuft."; no_secrets
+login ci-password
+[ "$(api GET /api/installations)" = "$installations" ] || fail "installations differ after the switch"
+api GET /api/databases | grep -q '"url":"http://influxdb:8086"' || fail "database not taken over"
+[ "$(docker compose ps -q influxdb extra)" = "$others" ] || fail "other services were touched"
+[ "$(diff original.yml docker-compose.yml | grep -c '^>')" = 1 ] || fail "more than the image changed"
+
+echo "   update and back"
+run_script 1 2 j 0
+shows "Schon auf dem neuesten Stand."; shows "Der Exporter ist wieder gestartet."
+cmp -s docker-compose.yml original.yml || fail "compose file differs after going back"
+login ci-password
+[ "$(api GET /api/installations)" = "$installations" ] || fail "installations differ after going back"
+
+echo "   a hub that does not start"
+printf 'FROM %s\nCMD ["false"]\n' "$HUB_IMAGE" | docker build -q -t solarlog-hub:broken - >/dev/null
+HUB_IMAGE=solarlog-hub:broken HUB_WAIT=6 run_script 1 j j 0
+shows "Der Hub ist nicht gestartet."; shows "Der Exporter ist wieder gestartet."
+cmp -s docker-compose.yml original.yml || fail "compose file differs after the failed start"
+login ci-password
+[ "$(api GET /api/installations)" = "$installations" ] || fail "installations differ after the failed start"
+docker compose down -v >/dev/null 2>&1
+
+echo "2. Python version with InfluxDB 2"
+folder python
+cat > docker-compose.yml <<END
+services:
+  influxdb:
+    image: influxdb:2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ci
+      DOCKER_INFLUXDB_INIT_PASSWORD: ci-password
+      DOCKER_INFLUXDB_INIT_ORG: ci
+      DOCKER_INFLUXDB_INIT_BUCKET: solarlog
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ci-token
+  exporter:
+    image: $PYTHON_IMAGE
+    restart: unless-stopped
+    env_file: .env
+END
+cp docker-compose.yml original.yml
+cat > .env <<END
+SOLAR_LOG_NAME="Scheune"
+FTP_HOST=192.0.2.1
+FTP_USERNAME=solar
+FTP_PASSWORD=ci-password
+FTP_DIRECTORY=/
+INFLUXDB_HOST=influxdb
+INFLUXDB_ORG=ci
+INFLUXDB_BUCKET=solarlog
+INFLUXDB_TOKEN=ci-token
+END
+docker compose up -d
+run_script 1 j "$PORT" 'pa$$ "wort' 0
+shows "Solarlog Exporter, Python-Version"; shows "Scheune (FTP 192.0.2.1)"; shows "Solarlog Hub läuft."
+no_secrets
+login 'pa$$ \"wort'
+api GET /api/installations | grep -q '"name":"Scheune"' || fail "installation not taken over"
+api GET /api/databases | grep -q '"url":"http://influxdb:8086"' || fail "database not taken over"
+run_script 2 j 0
+shows "Der Exporter ist wieder gestartet."
+cmp -s docker-compose.yml original.yml || fail "compose file differs after going back"
+[ ! -e docker-compose.override.yml ] || fail "override left behind"
+docker compose down -v >/dev/null 2>&1
+
+echo "3. Python version with InfluxDB 1 is refused"
+folder influx1
+printf 'services:\n  influxdb:\n    image: influxdb:1.8.4\n  exporter:\n    image: %s\n    environment:\n      - INFLUXDB_HOST=influxdb\n' \
+  "$PYTHON_IMAGE" > docker-compose.yml
+cp docker-compose.yml original.yml
+run_script 1 0
+shows "Der Exporter schreibt in eine InfluxDB 1."
+cmp -s docker-compose.yml original.yml || fail "compose file changed"
+
+echo "4. new installation"
+folder new
+run_script 1 j "$PORT" ci-password 0
+shows "Solarlog Hub läuft."
+login ci-password
+api GET /api/databases | grep -q '"url":"http://influxdb:8086"' || fail "database not set up"
+[ "$(stat -c %a .env)" = 600 ] || fail ".env is readable by others"
+
+echo "Install script test passed"

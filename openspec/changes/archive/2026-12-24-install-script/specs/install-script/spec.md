@@ -1,0 +1,54 @@
+## ADDED Requirements
+
+### Requirement: Detected setup is listed
+`install.sh` SHALL list for the current folder the compose file, the names of the variables set in `.env`, each service with its kind and state, the volumes and the plants, and SHALL name exporter and hub containers that run from elsewhere. It SHALL NOT show the value of a password or token it found.
+
+#### Scenario: Folder of solarlog-exporter 2
+- **GIVEN** a running solarlog-exporter 2 with the installation `Hausdach` and an InfluxDB 2
+- **WHEN** the script starts in its folder
+- **THEN** it lists both services as running and the plant `Hausdach`, and no secret
+
+### Requirement: Menu with matching actions
+The script SHALL offer only actions that fit the detected setup: a new installation without a compose file, the switch and logs with an exporter, and update, logs and, after a switch by the script, the way back with a hub. It SHALL ask for consent before it changes anything.
+
+#### Scenario: No consent
+- **WHEN** the user picks the switch and declines
+- **THEN** no file and no container is changed
+
+### Requirement: Switch keeps the setup
+The switch SHALL load the image first, copy the files it changes to `solarlog-hub-sicherung/`, replace only the exporter's image in the compose file and restart only that service. For the Python version it SHALL add port, password and a `/data` volume in `docker-compose.override.yml`. It SHALL NOT delete volumes or stored data.
+
+#### Scenario: Adapted compose file
+- **GIVEN** solarlog-exporter 2 with an own port and a further service
+- **WHEN** the switch runs
+- **THEN** the hub answers on the same port with the same installations and InfluxDB connection, and the other containers were not restarted
+
+#### Scenario: Python version
+- **GIVEN** the Python version configured in `.env` with InfluxDB 2
+- **WHEN** the switch runs
+- **THEN** the hub has one installation and one database from these variables, and the chosen password works
+
+#### Scenario: Hub does not start
+- **WHEN** the hub does not become healthy after the switch
+- **THEN** the script shows its log and offers to go back to the exporter
+
+### Requirement: Unsuitable setups are refused
+When the switch cannot be done safely, the script SHALL name the reason and the guide and change nothing. This covers several exporters, an own build or start command, and for the Python version InfluxDB 1, a mounted `/data` and an existing override file.
+
+#### Scenario: InfluxDB 1
+- **WHEN** the switch is picked for a Python version that writes to an InfluxDB 1 in the same compose file
+- **THEN** the script says that the hub needs InfluxDB 2, and the compose file is unchanged
+
+### Requirement: Way back to the exporter
+The script SHALL restore the compose file and the exporter's `config.json` from before its switch, and SHALL first keep a copy of the hub's files and configuration.
+
+#### Scenario: Back after a switch
+- **WHEN** the user picks the way back
+- **THEN** the compose file equals the original and the exporter runs with its installations
+
+### Requirement: New installation and update
+In a folder without a compose file the script SHALL install the hub, with InfluxDB 2 or for an existing one, with generated secrets in an `.env` readable only by its owner. It SHALL keep values that an existing `.env` already holds, except the port. The update SHALL load the current image and restart only the hub.
+
+#### Scenario: New installation
+- **WHEN** the user installs the hub with InfluxDB 2 and enters a port and a password
+- **THEN** the hub answers on that port, accepts the password and has the InfluxDB connection

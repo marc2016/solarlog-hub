@@ -19,6 +19,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Shell scripts
+        run: shellcheck install.sh scripts/*.sh
       - name: Specifications
         run: npx --yes @fission-ai/openspec@2 validate --all --strict
         env:
@@ -54,3 +56,5 @@ jobs:
         run: PROD_IMAGE=solarlog-hub:test scripts/integration-test.sh
       - name: Migration from solarlog-exporter
         run: scripts/migration-test.sh
+      - name: Install script
+        run: scripts/install-test.sh
