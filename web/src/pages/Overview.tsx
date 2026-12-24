@@ -3,6 +3,7 @@ import { useCanWrite } from "../account.ts";
 import { api, type Database, type ImportStatus, type Installation, type LiveValues } from "../api.ts";
 import { Notice } from "../components/Field.tsx";
 import { AlertIcon, PlusIcon } from "../components/Icons.tsx";
+import { OverviewCharts } from "../components/OverviewCharts.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import {
   formatDateTime,
@@ -11,6 +12,8 @@ import {
   formatNumber,
   formatPower,
   formatRelative,
+  isoDayOf,
+  todayIso,
 } from "../format.ts";
 import { usePolling } from "../hooks.ts";
 
@@ -147,6 +150,10 @@ function InstallationCard(props: {
   const failed = status?.lastRun?.result === "error";
   const liveValues = live && !("error" in live) ? live : undefined;
   const hasData = liveValues?.dataTime != null;
+  const today = todayIso();
+  const lastDay = liveValues?.lastRecordAt ? isoDayOf(liveValues.lastRecordAt) : undefined;
+  // Values from last night still count on the first day of a month.
+  const showCharts = hasData || lastDay?.slice(0, 7) === today.slice(0, 7);
 
   return (
     <article className={`card inst-card${failed ? " failed" : ""}`} data-testid={`inst-${inst.name}`}>
@@ -184,6 +191,10 @@ function InstallationCard(props: {
                   ? "Noch keine Daten gespeichert."
                   : "Lädt …"}
         </p>
+      )}
+
+      {liveValues && lastDay && showCharts && (
+        <OverviewCharts id={inst.id} live={liveValues} today={today} liveDay={lastDay} />
       )}
 
       <div className="inst-foot">

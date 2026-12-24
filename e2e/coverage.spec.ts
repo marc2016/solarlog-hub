@@ -89,6 +89,22 @@ test("all installations, one after the other, with a failed one", async ({ page 
   await expect(page.getByRole("row", { name: "Garage" })).toContainText("Noch keine Daten");
 });
 
+test("plants without current data show for how long", async ({ page }) => {
+  const api = new FakeApi();
+  const hours = { Hausdach: 10 * 24 + 3, Scheune: 14, Garage: 25 };
+  for (const [name, h] of Object.entries(hours)) {
+    const { id } = api.addInstallation({ name });
+    api.coverage[id] = { ...COVERAGE, lastRecord: new Date(Date.now() - h * 3_600_000).toISOString() };
+  }
+  await api.install(page);
+  await page.goto("/data");
+  await expect(page.getByRole("columnheader").nth(1)).toHaveText("Keine Daten seit");
+  const cell = (name: string) => page.getByRole("row", { name }).getByRole("cell").nth(1);
+  await expect(cell("Hausdach")).toHaveText("10 Tagen");
+  await expect(cell("Scheune")).toHaveText("–");
+  await expect(cell("Garage")).toHaveText("1 Tag");
+});
+
 test("the section fits on a phone", async ({ page }) => {
   const api = new FakeApi();
   const inst = api.addInstallation({ name: "Hausdach" });

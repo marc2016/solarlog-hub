@@ -493,7 +493,8 @@ legend {
 
 /* ---- Installation cards ---- */
 .inst-card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 1rem;
 }
 .inst-card.failed {
@@ -573,6 +574,8 @@ details.optional > .form {
   overflow-wrap: anywhere;
 }
 .inst-foot {
+  /* Level with the neighbours, also on cards without charts */
+  margin-top: auto;
   border-top: 1px solid var(--border);
   padding-top: 0.75rem;
   font-size: 0.875rem;
@@ -703,6 +706,96 @@ details summary {
 }
 .u-legend {
   display: none;
+}
+
+/* ---- Small charts in the overview ---- */
+.mini-charts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.mini-chart {
+  min-width: 0;
+}
+.mini-head,
+.mini-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.25rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.mini-head {
+  font-size: 0.8rem;
+  margin-bottom: 0.4rem;
+}
+.mini-head strong {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mini-axis {
+  font-size: 0.7rem;
+  margin-top: 0.15rem;
+}
+.mini-plot {
+  position: relative;
+  height: 44px;
+  border-bottom: 1px solid var(--axis);
+  touch-action: pan-y;
+}
+.mini-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.mini-line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.mini-area {
+  fill: var(--series-1);
+  opacity: 0.12;
+}
+.mini-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--series-1);
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+.mini-bars {
+  display: flex;
+  align-items: flex-end;
+}
+.mini-bars span {
+  flex: 1;
+  /* The gap belongs to the bar, so that every pixel hits a day. */
+  border-right: 1px solid transparent;
+  background: var(--series-1);
+  background-clip: padding-box;
+  border-radius: 2px 2px 0 0;
+}
+.mini-bars .faded {
+  opacity: 0.4;
+}
+.mini-empty {
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+.mini-note {
+  margin: 0;
+  font-size: 0.8rem;
 }
 
 /* ---- Stored data: years and months ---- */
