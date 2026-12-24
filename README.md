@@ -18,7 +18,8 @@ flowchart LR
   D --> G[Grafana]
 ```
 
-- **Mehrere Anlagen:** Jede hat ihren eigenen FTP-Zugang und ihr eigenes Abfrageintervall.
+- **Mehrere Anlagen:** Jede hat ihren eigenen FTP-Zugang und ihr eigenes Abfrageintervall. Liegen mehrere auf
+  demselben FTP-Server, werden höchstens drei gleichzeitig abgefragt.
 - **Weboberfläche:** Anlagen und Datenbank einrichten, Verbindung testen, aktuelle Leistung und Erträge ansehen.
 - **Warnungen:** Eine E-Mail oder Pushover-Nachricht, wenn der Ertrag einbricht, ein Wechselrichter ausfällt oder keine Daten mehr ankommen.
 - **Offen für weitere Datenbanken:** InfluxDB 2 ist die erste, andere lassen sich ergänzen.
