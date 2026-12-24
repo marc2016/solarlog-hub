@@ -203,7 +203,7 @@ code {
   font-weight: 700;
   line-height: 18px;
 }
-.alert-panel {
+.topbar-panel {
   position: fixed;
   /* Below the header, flush with the right edge of the content. */
   inset: 60px max(1rem, calc(50% - 560px + 1rem)) auto auto;
@@ -218,12 +218,35 @@ code {
   color: var(--text);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
 }
-.alert-panel .stack {
+.topbar-panel .stack {
   gap: 0.5rem;
 }
-.alert-panel-empty {
+.topbar-panel-empty {
   margin: 0;
   padding: 0.5rem;
+}
+.search-button {
+  padding-inline: 0.6rem;
+}
+.search-hits a {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.search-hits a:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.search-hits a[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.search-hits a[aria-selected="true"] .muted {
+  color: inherit;
 }
 main {
   max-width: 1120px;

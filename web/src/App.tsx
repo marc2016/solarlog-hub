@@ -5,6 +5,7 @@ import { api, setUnauthorizedHandler, type Account, type Session } from "./api.t
 import { AlertBell } from "./components/AlertBell.tsx";
 import { Notice } from "./components/Field.tsx";
 import { Logo } from "./components/Icons.tsx";
+import { QuickSearch } from "./components/QuickSearch.tsx";
 import { ROLE_LABELS, setTimeZone } from "./format.ts";
 import { Alerts } from "./pages/Alerts.tsx";
 import { DatabaseForm } from "./pages/DatabaseForm.tsx";
@@ -86,6 +87,7 @@ export function App() {
             {canWrite && <NavLink to="/users">Benutzer</NavLink>}
           </nav>
           <div className="topbar-actions">
+            <QuickSearch />
             <AlertBell />
             <span
               className="account"

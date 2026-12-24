@@ -133,7 +133,7 @@ On a screen 360 px wide the navigation SHALL be fully readable and no page SHALL
 
 #### Scenario: Navigation on a phone
 - **WHEN** the user opens an installation on a screen 360 px wide
-- **THEN** all navigation entries, the bell and the logout button are fully visible
+- **THEN** all navigation entries, the search, the bell and the logout button are fully visible
 
 ### Requirement: Revenue section
 The installation form SHALL offer the plant facts in a section that is closed until one of them is set. The installation page SHALL show the revenue, and the payback when the cost is known, only when a feed-in tariff is set. It SHALL say when amounts are estimated from an assumed self-consumption and when yields before the first stored day are missing.
@@ -264,3 +264,25 @@ With location, tilt, azimuth and power, the installation page SHALL show the exp
 #### Scenario: Before the first import of the day
 - **WHEN** today has no stored values yet
 - **THEN** the curve of today shows the forecast alone
+
+### Requirement: Quick search
+The header SHALL offer a search for installations on every page. It SHALL open with a click, with Ctrl+K or Cmd+K, and with `/` outside of input fields. The arrow keys SHALL move the selection, and Enter or a click SHALL open the page of the installation. The search SHALL close on Escape, on a click outside and when an installation is opened.
+
+#### Scenario: Find a plant by a few letters
+- **WHEN** the user presses `/` on any page, types `sch` and presses Enter
+- **THEN** the page of `Scheune` opens and the search closes
+
+#### Scenario: Slash in a field
+- **WHEN** the user types `/` into the directory field of the installation form
+- **THEN** the character is entered and the search stays closed
+
+### Requirement: Quick search results
+The search SHALL list all installations at first and, while the user types, only those whose name contains every typed word, regardless of case and of the spelling of umlauts. Names that begin with the typed text SHALL come first. Observed installations SHALL be marked. Without a match the search SHALL say so, and when the installations cannot be loaded it SHALL show the error.
+
+#### Scenario: Umlauts
+- **WHEN** the user types `mueller` or `muller`
+- **THEN** the installation `Müller` is listed
+
+#### Scenario: No match
+- **WHEN** no name contains the typed text
+- **THEN** the search says that no installation was found

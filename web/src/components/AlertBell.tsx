@@ -27,7 +27,7 @@ export function AlertBell() {
       <div
         ref={panel}
         id="alert-panel"
-        className="alert-panel"
+        className="topbar-panel"
         popover="auto"
         onToggle={(e) => {
           if (e.newState === "open") void refresh();
@@ -39,7 +39,7 @@ export function AlertBell() {
         <div className="stack">
           {error && <Notice kind="error">Warnungen konnten nicht geladen werden: {error}</Notice>}
           {!error && data && alerts.length === 0 && (
-            <p className="muted alert-panel-empty">Zurzeit gibt es keine Warnungen.</p>
+            <p className="muted topbar-panel-empty">Zurzeit gibt es keine Warnungen.</p>
           )}
           <AlertList alerts={alerts} />
         </div>

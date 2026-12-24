@@ -248,6 +248,7 @@ test("the navigation fits on a phone", async ({ page }) => {
   await page.addStyleTag({ content: "* { letter-spacing: 0.03em !important }" });
   await expect(page.getByRole("button", { name: "Abmelden" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Aktuelle Warnungen" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Anlage suchen" })).toBeInViewport({ ratio: 1 });
   const cut = await page.evaluate(() =>
     [document.documentElement, document.querySelector(".nav")!].map((e) => e.scrollWidth - e.clientWidth),
   );
