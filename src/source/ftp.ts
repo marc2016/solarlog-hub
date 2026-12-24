@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { Writable } from "node:stream";
-import { Client } from "basic-ftp";
+import { Client, FTPError } from "basic-ftp";
 import { SourceFileError, type Source } from "./types.ts";
 
 export interface FtpSettings {
@@ -9,6 +9,21 @@ export interface FtpSettings {
   username: string;
   password: string;
   directory: string;
+}
+
+const QUIT_TIMEOUT_MS = 2_000;
+
+/**
+ * True when the server refused the connection because too many are open. Code 530 alone
+ * does not tell, since it also stands for a wrong password.
+ */
+export function isServerFull(err: unknown): boolean {
+  return (
+    err instanceof FTPError &&
+    (err.code === 421 || err.code === 530) &&
+    /too many|maximum|\bmax\b|limit/i.test(err.message) &&
+    /connections?|connected|clients|sessions|users/i.test(err.message)
+  );
 }
 
 /** One FTP connection per import; files are downloaded into memory. */
@@ -58,7 +73,15 @@ export class FtpSource implements Source {
     return Buffer.concat(chunks).toString("latin1");
   }
 
+  /** Logs out first: some servers keep counting a connection that just disappears. */
   async close(): Promise<void> {
+    if (!this.client.closed) {
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, QUIT_TIMEOUT_MS)));
+      const quit = this.client.send("QUIT").catch(() => undefined);
+      await Promise.race([quit, timeout]);
+      clearTimeout(timer);
+    }
     this.client.close();
   }
 }

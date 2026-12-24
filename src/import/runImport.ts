@@ -4,9 +4,10 @@ import { getDriver } from "../database/registry.ts";
 import type { Logger } from "../log.ts";
 import { DataCollection } from "../parse/collect.ts";
 import { localDay } from "../parse/time.ts";
-import { openSource } from "../source/open.ts";
 import { selectFiles } from "../source/select.ts";
 import { SourceFileError, type Source } from "../source/types.ts";
+import { abortableSleep, ImportError } from "./abort.ts";
+import { openImportSource } from "./importSource.ts";
 import { ImportTarget, type RetryOptions, type TargetResult } from "./target.ts";
 
 export interface ImportResult {
@@ -24,26 +25,6 @@ export interface ImportOptions {
   openSource?: (source: SourceConfig) => Promise<Source>;
   /** Aborts waits between retries (used on shutdown). */
   signal?: AbortSignal;
-}
-
-/** Sleeps `ms`, or rejects as soon as `signal` is aborted. */
-export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new ImportError("Import aborted: service is shutting down"));
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new ImportError("Import aborted: service is shutting down"));
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-export class ImportError extends Error {
-  override name = "ImportError";
 }
 
 /**
@@ -94,7 +75,9 @@ async function importFiles(
   const lastRecord = DateTime.min(...working().map((t) => t.lastRecord))!;
   logger.debug(`Importing from ${lastRecord.toISO()} on`);
 
-  const source = await (opts.openSource ?? openSource)(installation.source);
+  const source = await (opts.openSource
+    ? opts.openSource(installation.source)
+    : openImportSource(installation.source, { logger, signal: opts.signal }));
   try {
     const collection = DataCollection.fromBaseVars(await readBaseVars(source), zone, lastRecord);
     logger.debug(`${collection.inverters.length} inverters in base_vars.js`);

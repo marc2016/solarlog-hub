@@ -1,3 +1,4 @@
+import type { EventEmitter } from "node:events";
 import { createServer } from "node:net";
 import { FtpSrv } from "ftp-srv";
 
@@ -20,7 +21,13 @@ export interface TestFtp {
 /** In-process FTP server serving `root`; only `user`/`password` (or anonymous if allowed) may log in. */
 export async function startFtp(
   root: string,
-  opts: { user?: string; password?: string; anonymous?: boolean } = {},
+  opts: {
+    user?: string;
+    password?: string;
+    anonymous?: boolean;
+    /** Called with +1 and -1 as control connections open and close. */
+    onConnections?: (change: 1 | -1) => void;
+  } = {},
 ): Promise<TestFtp> {
   const port = await freePort();
   const server = new FtpSrv({
@@ -46,6 +53,9 @@ export async function startFtp(
     if (anonymousOk || (username === opts.user && password === opts.password)) resolve({ root });
     else reject(new Error("Login incorrect"));
   });
+  // "connect" is missing in the type definitions of ftp-srv.
+  (server as unknown as EventEmitter).on("connect", () => opts.onConnections?.(1));
+  server.on("disconnect", () => opts.onConnections?.(-1));
   await server.listen();
   return { port, close: () => server.close() };
 }
