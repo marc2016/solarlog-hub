@@ -3,13 +3,14 @@
 # Run it in the folder that holds (or shall hold) the compose file:
 #   curl -fO https://raw.githubusercontent.com/marc2016/solarlog-hub/main/install.sh
 #   sh install.sh
+# It brings itself up to date on every start. HUB_UPDATE=no keeps the present version.
 #
 # It never deletes volumes or stored data, and copies every file it changes to
 # solarlog-hub-sicherung/ first. Specification: openspec/specs/install-script/spec.md
 #
 # Settings for tests:
 #   HUB_IMAGE   image to install
-#   HUB_SOURCE  base URL of the compose files
+#   HUB_SOURCE  base URL of this script and the compose files
 #   HUB_WAIT    seconds to wait for the hub to start
 set -u
 umask 077
@@ -129,8 +130,8 @@ last_switch_backup () {
 }
 
 download () { # PATH TARGET
-  if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$2" "$HUB_SOURCE/$1"
-  elif command -v wget >/dev/null 2>&1; then wget -qO "$2" "$HUB_SOURCE/$1"
+  if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 10 -m 60 -o "$2" "$HUB_SOURCE/$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q -T 10 -O "$2" "$HUB_SOURCE/$1"
   else error "curl oder wget wird gebraucht."; return 1; fi
 }
 
@@ -1346,8 +1347,45 @@ menu () {
   esac
 }
 
+# --- Self-update -----------------------------------------------------------------
+
+# Complete and without syntax errors. Every version starts and ends with these lines.
+is_whole_script () {
+  [ "$(head -n 1 "$1")" = "#!/bin/sh" ] && [ "$(tail -n 1 "$1")" = main ] && sh -n "$1" 2>/dev/null
+}
+
+# Replaces this file by the version in HUB_SOURCE and starts that. Whatever goes wrong,
+# the present version carries on.
+self_update () {
+  # HUB_UPDATE=done: just updated, do not look again.
+  case ${HUB_UPDATE:-} in no | done) return ;; esac
+  # Read from a pipe, there is no file to replace.
+  if [ ! -f "$0" ] || ! is_whole_script "$0"; then return; fi
+  # A developer's checkout is not touched.
+  if git -C "$(dirname "$0")" ls-files --error-unmatch "$(basename "$0")" >/dev/null 2>&1; then return; fi
+
+  newest=$(mktemp) || return
+  if ! download install.sh "$newest" 2>/dev/null || ! is_whole_script "$newest"; then
+    say "Die neueste Fassung des Skripts ist nicht abrufbar, die vorhandene läuft weiter."
+  elif ! cmp -s "$newest" "$0"; then
+    # The shell still reads the old file, so it is replaced as a whole and not overwritten.
+    # The copy keeps owner and mode.
+    if cp -p "$0" "$0.neu" 2>/dev/null && cat "$newest" > "$0.neu" && mv -f "$0.neu" "$0"; then
+      rm -f "$newest"
+      ok "Skript auf die neueste Fassung aktualisiert."
+      HUB_UPDATE="done"
+      export HUB_UPDATE
+      exec sh "$0"
+    fi
+    rm -f "$0.neu"
+    say "Es gibt eine neuere Fassung des Skripts, sie lässt sich hier aber nicht speichern. Die vorhandene läuft weiter."
+  fi
+  rm -f "$newest"
+}
+
 main () {
   title "Solarlog Hub: Installation und Umstieg"
+  self_update
   command -v docker >/dev/null 2>&1 ||
     die "Docker fehlt. Anleitung: https://docs.docker.com/engine/install/"
   docker info >/dev/null 2>&1 ||
