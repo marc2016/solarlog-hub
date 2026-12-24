@@ -1021,10 +1021,11 @@ details summary {
   margin: 0;
   padding: 0;
 }
-/* Four entries side by side on a small phone */
+/* Four entries side by side on a small phone; with a wide font the last one wraps */
 @media (max-width: 400px) {
   .nav {
     gap: 0;
+    flex-wrap: wrap;
   }
   .nav a {
     padding-inline: 0.3rem;
