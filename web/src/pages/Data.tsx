@@ -53,6 +53,7 @@ export function Data() {
               <thead>
                 <tr>
                   <th>Anlage</th>
+                  <th>Keine Daten seit</th>
                   <th>Erster Datensatz</th>
                   <th className="num">Fehlende Tage</th>
                   <th className="num">Tage mit Daten</th>
@@ -81,28 +82,36 @@ export function Data() {
   );
 }
 
+/** Full days since the last record; 0 within 24 hours, so a night does not count. */
+const daysWithoutData = (lastRecord: string | null) =>
+  lastRecord ? Math.floor((Date.now() - Date.parse(lastRecord)) / 86_400_000) : 0;
+
 function Cells({ result: r }: { result: Result | undefined }) {
   if (!r)
     return (
-      <td colSpan={5} className="muted">
+      <td colSpan={6} className="muted">
         Lädt …
       </td>
     );
   if ("error" in r)
     return (
-      <td colSpan={5} className="err-text wrap">
+      <td colSpan={6} className="err-text wrap">
         {r.error}
       </td>
     );
   if (r.since === null)
     return (
-      <td colSpan={5} className="muted">
+      <td colSpan={6} className="muted">
         Noch keine Daten
       </td>
     );
   const { days, missing } = r.total;
+  const silent = daysWithoutData(r.lastRecord);
   return (
     <>
+      <td className={silent > 0 ? "err-text" : undefined}>
+        {silent > 0 ? (silent === 1 ? "1 Tag" : `${formatNumber(silent)} Tagen`) : "–"}
+      </td>
       <td>{formatDate(r.since)}</td>
       <td className="num">{formatNumber(missing)}</td>
       <td className="num">{days > 0 ? formatDayShare(days, missing) : "–"}</td>
