@@ -19,6 +19,7 @@ import { Notice } from "../components/Field.tsx";
 import { BackIcon, RefreshIcon } from "../components/Icons.tsx";
 import { ComparisonSection } from "../components/ComparisonSection.tsx";
 import { CoverageSection } from "../components/CoverageSection.tsx";
+import { HistorySection } from "../components/HistorySection.tsx";
 import { RevenueSection } from "../components/RevenueSection.tsx";
 import { ForecastSection } from "../components/ForecastSection.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
@@ -246,6 +247,7 @@ export function InstallationDetail() {
         forecast={forecast.data ?? null}
       />
       <YieldSection id={id} dataVersion={dataVersion} />
+      <HistorySection key={id} id={id} dataVersion={dataVersion} />
       {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}
       <CoverageSection id={id} dataVersion={dataVersion} />
 

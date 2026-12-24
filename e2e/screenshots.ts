@@ -126,6 +126,32 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
     ],
     interruptions: [],
   };
+  const daily = [0.8, 1.6, 2.9, 4.2, 4.9, 5.2, 5.1, 4.5, 3.4, 2.1, 1.0, 0.6];
+  const history = months.map(({ month, days, missing }) => {
+    const [year, m] = month.split("-").map(Number) as [number, number];
+    const stored = month === "2026-06" ? 21 : days - missing;
+    const calendarDays = new Date(year, m, 0).getDate();
+    const weather = 0.96 + 0.13 * Math.sin(year * 2.3 + m * 1.9);
+    const state = month === "2026-06" ? "running" : stored < calendarDays ? "partial" : "complete";
+    const energy = Math.round(((peak * stored * daily[m - 1]!) / 1.15) * weather);
+    return { period: month, energy, days: stored, calendarDays, state };
+  });
+  api.history[inst.id] = {
+    months: history,
+    years: years.map((year) => {
+      const own = history.filter((m) => m.period.startsWith(String(year)));
+      const days = own.reduce((sum, m) => sum + m.days, 0);
+      const calendarDays = year === 2024 ? 366 : 365;
+      const state = year === 2026 ? "running" : calendarDays - days > 3 ? "partial" : "complete";
+      return {
+        period: String(year),
+        energy: own.reduce((sum, m) => sum + m.energy, 0),
+        days,
+        calendarDays,
+        state,
+      };
+    }),
+  };
   api.revenue[inst.id] = {
     today: kwh * 0.0811,
     month: kwh * 1.7 * 20 * 0.0811,
