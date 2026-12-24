@@ -1,4 +1,4 @@
-import type { FieldErrors, Plant } from "../api.ts";
+import type { FieldErrors, Plant, WeatherNames } from "../api.ts";
 import { formatDecimal } from "../format.ts";
 import { Field } from "./Field.tsx";
 
@@ -25,11 +25,15 @@ export function plantState(plant: Plant | undefined): PlantState {
   return state;
 }
 
+export type WeatherState = Record<keyof WeatherNames, string>;
+
 export function PlantFields(props: {
   value: PlantState;
+  weather: WeatherState;
   errors: FieldErrors;
   open: boolean;
   onChange: (value: PlantState) => void;
+  onWeatherChange: (value: WeatherState) => void;
 }) {
   const { value, errors, onChange } = props;
   const field = (key: keyof Plant, label: string, hint?: string) => (
@@ -48,7 +52,19 @@ export function PlantFields(props: {
       />
     </Field>
   );
-  const failed = Object.keys(errors).some((key) => key.startsWith("plant"));
+  const weatherField = (key: keyof WeatherNames, label: string, hint: string) => (
+    <Field id={`weather-${key}`} label={label} hint={hint} error={errors[`weather.${key}`]}>
+      <input
+        id={`weather-${key}`}
+        type="text"
+        autoComplete="off"
+        value={props.weather[key]}
+        aria-invalid={errors[`weather.${key}`] ? true : undefined}
+        onChange={(e) => props.onWeatherChange({ ...props.weather, [key]: e.target.value })}
+      />
+    </Field>
+  );
+  const failed = Object.keys(errors).some((key) => /^(plant|weather)/.test(key));
 
   return (
     // The key opens the section when the server refused one of its values.
@@ -79,8 +95,9 @@ export function PlantFields(props: {
           {field("commissionedOn", "Inbetriebnahme")}
         </div>
         <p className="muted">
-          Mit Standort, Neigung und Ausrichtung zeigt die Anlagenseite auch den erwarteten Ertrag. Dafür wird
-          der Standort, auf etwa einen Kilometer gerundet, an Open-Meteo und PVGIS gesendet.
+          Mit dem Standort zeigt die Anlagenseite das Wetter und der Hub speichert es in der Datenbank. Kommen
+          Leistung, Neigung und Ausrichtung dazu, zeigt sie auch den erwarteten Ertrag und eine Prognose.
+          Dafür wird der Standort, auf etwa einen Kilometer gerundet, an Open-Meteo und PVGIS gesendet.
         </p>
         <div className="form-row">
           {field("latitude", "Breitengrad", "z. B. 51,34")}
@@ -89,6 +106,10 @@ export function PlantFields(props: {
         <div className="form-row">
           {field("tilt", "Neigung (Grad)", "0 = flach, 90 = senkrecht")}
           {field("azimuth", "Ausrichtung (Grad)", "0 = Süden, -90 = Osten, 90 = Westen")}
+        </div>
+        <div className="form-row">
+          {weatherField("measurement", "Messung für das Wetter", "Leer für open_meteo")}
+          {weatherField("system", "Kennung beim Wetter (system)", "Leer für den Namen der Anlage")}
         </div>
       </div>
     </details>

@@ -76,6 +76,8 @@ export class FakeApi {
   revenue: Record<string, unknown> = {};
   comparison: Record<string, unknown> = {};
   coverage: Record<string, unknown> = {};
+  weather: Record<string, unknown> = {};
+  forecast: Record<string, unknown> = {};
   alerts: { alerts: Record<string, unknown>[]; deliveryErrors: Record<string, string> } = {
     alerts: [],
     deliveryErrors: {},
@@ -227,6 +229,10 @@ export class FakeApi {
         return { comparison: this.comparison[id] ?? null };
       case "coverage":
         return this.coverage[id] ?? NO_COVERAGE;
+      case "weather":
+        return { weather: this.weather[id] ?? null };
+      case "forecast":
+        return { forecast: this.forecast[id] ?? null };
       case "revenue":
         return { revenue: this.revenue[id] ?? null };
       default:

@@ -25,8 +25,8 @@ For an installation with a site, the comparison SHALL include the expected yield
 - **THEN** the comparison still contains the plants, together with a message about the service
 
 ### Requirement: Restraint with outside services
-Without a site, the hub SHALL NOT contact any reference service. The location SHALL be rounded to two decimals before it is sent, and answers SHALL be cached for at least 6 hours.
+Without location, tilt and azimuth, the comparison SHALL NOT contact any reference service. The location SHALL be rounded to two decimals before it is sent, and answers SHALL be cached for at least 6 hours.
 
 #### Scenario: No site entered
-- **WHEN** the comparison of a plant without a site is opened
-- **THEN** no request leaves the hub except to the database
+- **WHEN** the comparison of a plant without tilt and azimuth is opened
+- **THEN** the comparison sends no request except to the database

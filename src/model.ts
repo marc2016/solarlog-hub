@@ -5,6 +5,8 @@ import { localDay, toInfluxTime } from "./parse/time.ts";
 export const MEASUREMENT_MIN = "solarlog_min";
 export const MEASUREMENT_STRINGS = "solarlog_min_strings";
 export const MEASUREMENT_DAY = "solarlog_day";
+/** Default; an installation can name another one. */
+export const MEASUREMENT_WEATHER = "open_meteo";
 
 export interface InverterInfo {
   /** 0-based position in WRInfo, also the segment position in record lines. */
@@ -48,6 +50,27 @@ export class ConfigError extends Error {
 
 const float = (value: number): FieldValue => ({ type: "float", value });
 const int = (value: number): FieldValue => ({ type: "int", value });
+
+export interface WeatherHour {
+  time: DateTime;
+  /** Percent at `time`. */
+  cloudCover: number | null;
+  /** W/m² on a flat surface, mean of the hour before `time`. */
+  directRadiation: number | null;
+  diffuseRadiation: number | null;
+}
+
+/** The points of open-meteo-exporter. InfluxDB refuses a field whose type changes. */
+export function weatherPoints(hours: WeatherHour[], measurement: string, system: string): PointData[] {
+  return hours.flatMap((h) => {
+    const fields: Record<string, FieldValue> = {};
+    if (h.cloudCover !== null) fields.cloud_cover = int(Math.round(h.cloudCover));
+    if (h.directRadiation !== null) fields.direct_radiation = float(h.directRadiation);
+    if (h.diffuseRadiation !== null) fields.diffuse_radiation = float(h.diffuseRadiation);
+    if (Object.keys(fields).length === 0) return [];
+    return [{ measurement, tags: { system }, time: toInfluxTime(h.time), fields }];
+  });
+}
 
 /** `WR 1` -> `WR 01`, like the Python exporter (`name[:3] + name[3:].zfill(2)`). */
 export function normaliseInverterName(name: string): string {

@@ -4,6 +4,7 @@ import { buildAlertSettings, type AlertSettings } from "./alerts.ts";
 import { buildNotifications, type Notifications } from "./notifications.ts";
 import { buildPlant, type Plant } from "./plant.ts";
 import { isObject, type FieldErrors } from "./validation.ts";
+import { buildWeather, type WeatherSettings } from "./weather.ts";
 
 export { isObject, type FieldErrors };
 
@@ -41,6 +42,7 @@ export interface Installation {
   /** Someone else's plant, shown apart from the own ones. Only stored when true. */
   observed?: true;
   alerts?: AlertSettings;
+  weather?: WeatherSettings;
 }
 
 /** One place the data is written to. `settings` holds the fields its driver describes. */
@@ -52,7 +54,7 @@ export interface DatabaseConfig {
   settings: DatabaseSettings;
 }
 
-export const CONFIG_VERSION = 6;
+export const CONFIG_VERSION = 7;
 
 export interface StoredConfig {
   version: typeof CONFIG_VERSION;
@@ -121,6 +123,8 @@ export interface InstallationInput {
   observed?: unknown;
   /** Left out = keep. */
   alerts?: unknown;
+  /** Left out = keep. */
+  weather?: unknown;
 }
 
 /**
@@ -153,6 +157,7 @@ export function buildInstallation(
   const observed = buildFlag("observed", data.observed, existing?.observed, false, errors);
   const plant = buildPlant(data.plant, existing?.plant, errors);
   const alerts = buildAlertSettings(data.alerts, existing?.alerts, errors);
+  const weather = buildWeather(data.weather, existing?.weather, errors);
 
   if (Object.keys(errors).length > 0) throw new ValidationError(errors);
   return {
@@ -164,6 +169,7 @@ export function buildInstallation(
     ...(plant && { plant }),
     ...(observed && { observed }),
     ...(alerts && { alerts }),
+    ...(weather && { weather }),
   };
 }
 

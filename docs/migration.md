@@ -32,6 +32,14 @@ Menü an, sie anzupassen. Stoppe die alte InfluxDB, bevor du ihren Datenordner k
 Version 2 nicht lesen kann. Trage in deiner Compose-Datei besser `influxdb:2` ein. Das Skript prüft die Version vor
 dem Umstieg mehrerer Exporter.
 
+**open-meteo-exporter:** Stehen in der Compose-Datei auch Dienste von
+[open-meteo-exporter](https://github.com/marc2016/open-meteo-exporter), bietet das Menü nach dem Umstieg **Open-Meteo-Exporter
+in den Hub übernehmen** an. Das geht auch, wenn der Umstieg schon länger her ist. Der Hub bekommt Koordinaten,
+Messung und Namen aus ihren Einstellungen und schreibt das Wetter selbst weiter. Die Exporter werden in der
+`docker-compose.override.yml` abgeschaltet. Das Skript ordnet sie über `SYSTEM_NAME`, `SOLAR_LOG_NAME` oder den Namen
+des Dienstes einer Anlage zu. Findet es keine, nennt es die Koordinaten, und der Exporter läuft weiter. Trage sie dann
+von Hand bei der Anlage ein, dazu die bisherige Messung und den bisherigen `SYSTEM_NAME`.
+
 Startet der Hub nicht, bietet das Skript den Rückweg an. Später geht es mit **Zurück zum Exporter** im Menü.
 Kann es eine Installation nicht umstellen, nennt es den Grund und ändert nichts. Dann helfen die folgenden Schritte.
 

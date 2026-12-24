@@ -21,6 +21,7 @@ flowchart LR
 - **Mehrere Anlagen:** Jede hat ihren eigenen FTP-Zugang und ihr eigenes Abfrageintervall. Liegen mehrere auf
   demselben FTP-Server, werden höchstens drei gleichzeitig abgefragt.
 - **Weboberfläche:** Anlagen und Datenbank einrichten, Verbindung testen, aktuelle Leistung und Erträge ansehen.
+- **Wetter und Prognose:** Bewölkung und Sonnenstrahlung zu jeder Tageskurve, dazu der erwartete Ertrag für heute und morgen.
 - **Warnungen:** Eine E-Mail oder Pushover-Nachricht, wenn der Ertrag einbricht, ein Wechselrichter ausfällt oder keine Daten mehr ankommen.
 - **Offen für weitere Datenbanken:** InfluxDB 2 ist die erste, andere lassen sich ergänzen.
 
@@ -35,8 +36,9 @@ Vorhandene Daten und Einstellungen lassen sich übernehmen.
 
 **Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
 Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu. Mit der Anlagenleistung
-vergleicht sie den Ertrag je kWp mit deinen anderen und den beobachteten Anlagen, mit Standort, Neigung und
-Ausrichtung auch mit dem erwarteten Ertrag. Dafür wird der Standort, auf etwa einen Kilometer gerundet, an
+vergleicht sie den Ertrag je kWp mit deinen anderen und den beobachteten Anlagen. Mit dem Standort zeigt sie Bewölkung
+und Sonnenstrahlung unter der Leistungskurve. Kommen Neigung und Ausrichtung dazu, vergleicht sie auch mit dem erwarteten
+Ertrag und sagt den Ertrag für heute und morgen voraus. Verschattung und Schnee kennt die Prognose nicht. Dafür wird der Standort, auf etwa einen Kilometer gerundet, an
 [Open-Meteo](https://open-meteo.com/) (frei für private Nutzung) und [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/de/)
 gesendet. Ohne diese Angaben fragt der Hub dort nichts ab.
 
@@ -164,13 +166,22 @@ den Zugriff von außerhalb des Heimnetzes gehört ein Reverse Proxy mit TLS davo
 Jede aktive Datenbank erhält die Daten aller Anlagen. Fällt eine aus, schreiben die anderen weiter, und
 die ausgefallene holt den Rückstand beim nächsten Import nach. Live-Werte kommen aus der ersten aktiven.
 
-InfluxDB 2 bekommt drei Messungen mit den Tags `system` (Name der Anlage), `inverter` und `group`:
+InfluxDB 2 bekommt von jeder Anlage drei Messungen mit den Tags `system` (Name der Anlage), `inverter` und `group`:
 
 | Messung | Felder |
 |---|---|
 | `solarlog_min` | `Pac`, `Eday`, `temperature` |
 | `solarlog_min_strings` (mit Tag `string`) | `Pdc`, `Udc` |
 | `solarlog_day` | `Eday`, `PacMax` |
+
+Hat eine Anlage einen Standort, schreibt der Hub stündlich auch ihr Wetter, nach jedem Start das der letzten 90 Tage:
+
+| Messung | Tag | Felder |
+|---|---|---|
+| `open_meteo` | `system` | `cloud_cover` (%), `direct_radiation`, `diffuse_radiation` (W/m²) |
+
+Das ist das Format von [open-meteo-exporter](https://github.com/marc2016/open-meteo-exporter). Messung und `system` lassen
+sich je Anlage ändern, damit vorhandene Reihen weiterlaufen.
 
 Ein einfaches Grafana-Dashboard dazu liegt in [`docs/grafana.json`](docs/grafana.json).
 

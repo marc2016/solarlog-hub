@@ -10,11 +10,14 @@ import { registerDatabaseRoutes } from "./http/routes/databases.ts";
 import { registerInstallationRoutes } from "./http/routes/installations.ts";
 import { registerLiveRoutes } from "./http/routes/live.ts";
 import { registerStatusRoutes } from "./http/routes/status.ts";
+import { registerWeatherRoutes } from "./http/routes/weather.ts";
 import { runImport } from "./import/runImport.ts";
 import { Scheduler } from "./import/scheduler.ts";
 import { LiveData } from "./live.ts";
 import type { Logger } from "./log.ts";
 import { ReferenceData } from "./reference.ts";
+import { WeatherData } from "./weather.ts";
+import { WeatherRecorder } from "./weatherRecorder.ts";
 import { UserStore } from "./users.ts";
 
 export const DEFAULT_WEB_DIR = fileURLToPath(new URL("../web/dist", import.meta.url));
@@ -61,6 +64,8 @@ export async function startServer(
     zone: env.timezone,
     logger,
   });
+  const weather = new WeatherData();
+  const recorder = new WeatherRecorder({ store, weather, logger });
   const state: AppState = { shuttingDown: false };
   const app = await buildApp(
     {
@@ -75,6 +80,7 @@ export async function startServer(
         registerDatabaseRoutes(a, { store });
         registerStatusRoutes(a, scheduler);
         registerLiveRoutes(a, store, live, reference);
+        registerWeatherRoutes(a, { store, live, weather, recorder });
         registerAlertRoutes(a, { store, monitor });
       },
     },
@@ -83,6 +89,7 @@ export async function startServer(
   await app.listen({ host: "0.0.0.0", port: env.httpPort });
   scheduler.start();
   monitor.start();
+  recorder.start();
   logger.info(`${store.installations.length} installation(s) configured; web UI on port ${env.httpPort}`);
 
   let stopping: Promise<void> | undefined;
@@ -91,7 +98,7 @@ export async function startServer(
       state.shuttingDown = true;
       logger.info("Shutting down");
       const closing = app.close(); // stop accepting connections
-      const checked = monitor.stop(timeoutMs);
+      const checked = Promise.all([monitor.stop(timeoutMs), recorder.stop(timeoutMs)]);
       const finished = await scheduler.stop(timeoutMs);
       if (!finished) logger.warn(`Imports still running after ${timeoutMs / 1000} s, exiting anyway`);
       await checked;

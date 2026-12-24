@@ -9,6 +9,9 @@ export interface ChartSeries {
   colorVar: string;
   /** y values aligned with `x` (null = gap) */
   values: (number | null)[];
+  dashed?: boolean;
+  /** Draws the line across gaps, for series that do not have a value at every x. */
+  spanGaps?: boolean;
 }
 
 interface Props {
@@ -16,6 +19,10 @@ interface Props {
   /** unix seconds */
   x: number[];
   series: ChartSeries[];
+  /** First and last x to show, for charts that share a time axis (unix seconds). */
+  xRange?: [number, number];
+  /** Fixed end of the y axis; otherwise it follows the values. */
+  yMax?: number;
   height?: number;
   formatValue: (v: number) => string;
   /** tooltip title for an x value */
@@ -115,15 +122,16 @@ export function Chart(props: Props) {
           x: {
             time: true,
             // bars: half a slot of padding so the first and last bar are not cut off
-            range:
-              props.kind === "bars"
+            range: props.xRange
+              ? () => props.xRange!
+              : props.kind === "bars"
                 ? (_u, min, max) => {
                     const pad = props.x.length > 1 ? (props.x[1]! - props.x[0]!) / 2 : 43_200;
                     return [min - pad, max + pad];
                   }
                 : undefined,
           },
-          y: { range: (_u, _min, max) => [0, max > 0 ? max * 1.08 : 1] },
+          y: { range: (_u, _min, max) => [0, props.yMax ?? (max > 0 ? max * 1.08 : 1)] },
         },
         axes: [
           {
@@ -139,10 +147,11 @@ export function Chart(props: Props) {
             label: s.label,
             stroke: css(s.colorVar),
             width: props.kind === "line" ? 2 : 0,
+            dash: s.dashed ? [6, 4] : undefined,
             fill: props.kind === "bars" ? css(s.colorVar) : undefined,
             paths: bars,
             points: { show: false },
-            spanGaps: false,
+            spanGaps: s.spanGaps ?? false,
           })),
         ],
         plugins: [tooltipPlugin(props)],
@@ -164,6 +173,8 @@ export function Chart(props: Props) {
     props.x,
     props.series,
     props.kind,
+    props.xRange,
+    props.yMax,
     height,
     props.formatValue,
     props.formatX,

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs install.sh against real containers: switch from solarlog-exporter 2 and back,
 # a hub that does not start, switch from the Python version, refusal of InfluxDB 1,
-# several exporters in one file, new installation and update.
+# several exporters in one file, weather exporters, new installation and update.
 #   HUB_IMAGE     image under test (default solarlog-hub:test)
 #   OLD_IMAGE     solarlog-exporter 2 (default ghcr.io/marc2016/solarlog-exporter:latest)
 #   PYTHON_IMAGE  Python version (default chrishrb/solarlog-exporter:latest)
@@ -23,6 +23,7 @@ finish () {
     cd "$dir" && docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || true
   done
   docker rm -f hubtest-remote >/dev/null 2>&1 || true
+  docker rmi hubtest/open-meteo-exporter:1 >/dev/null 2>&1 || true
   # shellcheck disable=SC2046 # a list of ids
   docker network rm $(docker network ls -q --filter name=hubtest-) >/dev/null 2>&1 || true
   # InfluxDB leaves files of its own user in the bind mount.
@@ -357,7 +358,72 @@ login ci-password
 api GET /api/databases | grep -q '"url":"http://influxdb:8086"' || fail "hub does not use the copied database"
 docker compose down -v >/dev/null 2>&1
 
-echo "5. new installation"
+echo "5. weather exporters move into the hub"
+folder weather
+docker tag influxdb:2 hubtest/open-meteo-exporter:1
+cat > docker-compose.yml <<END
+services:
+  influxdb:
+    image: influxdb:2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ci
+      DOCKER_INFLUXDB_INIT_PASSWORD: ci-password
+      DOCKER_INFLUXDB_INIT_ORG: ci
+      DOCKER_INFLUXDB_INIT_BUCKET: solarlog
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ci-token
+END
+for plant in Heggeweg Hemsack; do
+  cat >> docker-compose.yml <<END
+  solarlog-exporter-$plant:
+    image: $PYTHON_IMAGE
+    restart: always
+    environment: { SOLAR_LOG_NAME: "Dach $plant", FTP_HOST: 192.0.2.1, FTP_DIRECTORY: /, INFLUXDB_HOST: influxdb,
+      INFLUXDB_ORG: ci, INFLUXDB_BUCKET: solarlog, INFLUXDB_TOKEN: ci-token }
+END
+done
+for plant in Heggeweg Hemsack mdi; do
+  cat >> docker-compose.yml <<END
+  open-meteo-exporter-$plant:
+    image: hubtest/open-meteo-exporter:1
+    entrypoint: ["sleep", "3600"]
+    restart: always
+    env_file: [$plant.env]
+END
+  cat > $plant.env <<END
+SYSTEM_NAME="dach $plant"
+OPEN_METEO_LATITUDE=51.538
+OPEN_METEO_LONGITUDE="7.6897"
+OPEN_METEO_INFLUXDB_MEASUREMENT="wetter"
+INFLUXDB_TOKEN=ci-token
+END
+done
+sed -i 's/^SYSTEM_NAME=.*/SYSTEM_NAME=anders/' Hemsack.env
+cp docker-compose.yml original.yml
+docker compose up -d
+run_script 1 j "$PORT" ci-password 4 n 0
+shows "Solarlog Hub läuft mit 2 Anlagen."; shows "Nichts geändert."
+[ "$(docker compose ps -q | wc -l)" = 5 ] || fail "weather exporters stopped without consent"
+
+run_script 4 j 0
+shows "open-meteo-exporter-Heggeweg: Dach Heggeweg"; shows "open-meteo-exporter-Hemsack: Dach Hemsack"
+shows "Nicht übernommen: open-meteo-exporter-mdi, keine passende Anlage im Hub, Koordinaten 51.538, 7.6897"
+shows "Das Wetter holt jetzt der Hub."; no_secrets
+cmp -s docker-compose.yml original.yml || fail "compose file changed"
+login ci-password
+[ "$(api GET /api/installations | grep -o '"latitude":51.538,"longitude":7.6897' | wc -l)" = 2 ] || fail "locations not taken over"
+api GET /api/installations | grep -qF '"weather":{"measurement":"wetter","system":"anders"}' || fail "names of the weather not taken over"
+[ -z "$(docker compose --profile exporter-alt ps -aq open-meteo-exporter-Heggeweg)" ] || fail "a weather exporter is left"
+[ -n "$(docker compose ps -q open-meteo-exporter-mdi)" ] || fail "the exporter without a plant was stopped"
+
+echo "   back"
+run_script 2 j 0
+shows "Die Open-Meteo-Exporter sind wieder gestartet."; shows "Die Exporter sind wieder gestartet."
+[ ! -e docker-compose.override.yml ] || fail "override left behind"
+[ "$(docker compose ps -q | wc -l)" = 6 ] || fail "not all containers are back"
+docker compose down -v >/dev/null 2>&1
+
+echo "6. new installation"
 folder new
 run_script 1 j "$PORT" ci-password 0
 shows "Solarlog Hub läuft."

@@ -6,10 +6,12 @@ import {
   ApiError,
   type Alerts,
   type DailyYield,
+  type Forecast,
   type ImportStatus,
   type Installation,
   type LiveValues,
   type PowerCurve,
+  type Weather,
 } from "../api.ts";
 import { AlertList } from "../components/AlertList.tsx";
 import { Chart, SERIES_VARS, type ChartSeries } from "../components/Chart.tsx";
@@ -18,7 +20,9 @@ import { BackIcon, RefreshIcon } from "../components/Icons.tsx";
 import { ComparisonSection } from "../components/ComparisonSection.tsx";
 import { CoverageSection } from "../components/CoverageSection.tsx";
 import { RevenueSection } from "../components/RevenueSection.tsx";
+import { ForecastSection } from "../components/ForecastSection.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
+import { daylight, WeatherCharts } from "../components/WeatherCharts.tsx";
 import {
   formatDate,
   formatDateTime,
@@ -61,6 +65,19 @@ export function InstallationDetail() {
   ]);
 
   const alerts = usePolling(() => api<Alerts>("GET", "/api/alerts"), 60_000, [id]);
+
+  const plant = inst?.plant;
+  const hasLocation = plant?.latitude !== undefined;
+  // The server accepts the angles only with location and power.
+  const hasForecast = plant?.tilt !== undefined;
+  const forecast = usePolling(
+    async () =>
+      hasForecast
+        ? (await api<{ forecast: Forecast | null }>("GET", `/api/installations/${id}/forecast`)).forecast
+        : null,
+    30 * 60_000,
+    [id, hasForecast],
+  );
 
   // While an import runs, poll the status quickly; when it ends, reload the data.
   const running = status.data?.running ?? false;
@@ -221,7 +238,13 @@ export function InstallationDetail() {
       </div>
 
       {inst.plant?.feedInTariff !== undefined && <RevenueSection id={id} dataVersion={dataVersion} />}
-      <PowerSection id={id} dataVersion={dataVersion} />
+      {hasForecast && <ForecastSection forecast={forecast.data ?? null} error={forecast.error} />}
+      <PowerSection
+        id={id}
+        dataVersion={dataVersion}
+        hasLocation={hasLocation}
+        forecast={forecast.data ?? null}
+      />
       <YieldSection id={id} dataVersion={dataVersion} />
       {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}
       <CoverageSection id={id} dataVersion={dataVersion} />
@@ -271,7 +294,13 @@ const axisPower = (v: number) =>
   v >= 1000 ? `${formatNumber(v / 1000, v % 1000 === 0 ? 0 : 1)} kW` : `${formatNumber(v)} W`;
 const axisEnergy = (v: number) => `${formatNumber(v / 1000, 0)} kWh`;
 
-function PowerSection({ id, dataVersion }: { id: string; dataVersion: number }) {
+function PowerSection(props: {
+  id: string;
+  dataVersion: number;
+  hasLocation: boolean;
+  forecast: Forecast | null;
+}) {
+  const { id, dataVersion, hasLocation, forecast } = props;
   const [date, setDate] = useState(todayIso);
   const [view, setView] = useState<"total" | "inverters">("total");
   const [curve, setCurve] = useState<PowerCurve | null>(null);
@@ -302,14 +331,27 @@ function PowerSection({ id, dataVersion }: { id: string; dataVersion: number }) 
     return () => window.clearInterval(t);
   }, [isToday, load]);
 
+  const weather = usePolling(
+    async () =>
+      hasLocation
+        ? (await api<{ weather: Weather | null }>("GET", `/api/installations/${id}/weather?date=${date}`))
+            .weather
+        : null,
+    30 * 60_000,
+    [id, date, hasLocation],
+  );
+  // While another day loads, the old weather must not stand below its curve.
+  const dayWeather = weather.data?.date === date ? weather.data : null;
+
   const chart = useMemo(() => {
-    if (!curve || curve.series.length === 0) return null;
+    const expected = isToday && view === "total" ? (forecast?.power ?? []) : [];
+    if (!curve || curve.series.length + expected.length === 0) return null;
     const sorted = [...curve.series].sort((a, b) =>
       a.group === b.group
         ? a.inverter.localeCompare(b.inverter, "de", { numeric: true })
         : a.group.localeCompare(b.group),
     );
-    const times = [...new Set(sorted.flatMap((s) => s.points.map(([t]) => t)))].sort();
+    const times = [...new Set([...sorted.flatMap((s) => s.points), ...expected].map(([t]) => t))].sort();
     const index = new Map(times.map((t, i) => [t, i]));
     const toValues = (series: typeof sorted) => {
       const v: (number | null)[] = times.map(() => null);
@@ -321,8 +363,14 @@ function PowerSection({ id, dataVersion }: { id: string; dataVersion: number }) 
       return v;
     };
     let series: ChartSeries[];
-    if (view === "total") series = [{ label: "Gesamt", colorVar: SERIES_VARS[0]!, values: toValues(sorted) }];
-    else {
+    if (view === "total") {
+      series = [{ label: "Gesamt", colorVar: SERIES_VARS[0]!, values: toValues(sorted), spanGaps: true }];
+      if (expected.length > 0) {
+        const byTime = new Map(expected);
+        const values = times.map((t) => byTime.get(t) ?? null);
+        series.push({ label: "Prognose", colorVar: SERIES_VARS[1]!, values, dashed: true, spanGaps: true });
+      }
+    } else {
       const shown = sorted.length > MAX_SERIES ? sorted.slice(0, MAX_SERIES - 1) : sorted;
       series = shown.map((s, i) => ({
         label: seriesLabel(s, sorted),
@@ -337,7 +385,14 @@ function PowerSection({ id, dataVersion }: { id: string; dataVersion: number }) 
         });
     }
     return { x: times.map((t) => Date.parse(t) / 1000), times, series };
-  }, [curve, view]);
+  }, [curve, view, isToday, forecast]);
+
+  const xRange = useMemo<[number, number] | undefined>(() => {
+    const sun = dayWeather && daylight(dayWeather);
+    if (!sun) return undefined;
+    if (!chart) return sun;
+    return [Math.min(sun[0], chart.x[0]!), Math.max(sun[1], chart.x.at(-1)!)];
+  }, [chart, dayWeather]);
 
   const formatX = useCallback((s: number) => formatTime(new Date(s * 1000).toISOString()), []);
 
@@ -376,6 +431,7 @@ function PowerSection({ id, dataVersion }: { id: string; dataVersion: number }) 
             kind="line"
             x={chart.x}
             series={chart.series}
+            xRange={xRange}
             formatValue={formatPower}
             formatX={formatX}
             formatAxis={axisPower}
@@ -412,6 +468,11 @@ function PowerSection({ id, dataVersion }: { id: string; dataVersion: number }) 
             </div>
           </details>
         </>
+      )}
+      {weather.error ? (
+        <Notice kind="warn">Wetter nicht verfügbar: {weather.error}</Notice>
+      ) : (
+        dayWeather && xRange && <WeatherCharts weather={dayWeather} xRange={xRange} />
       )}
     </section>
   );

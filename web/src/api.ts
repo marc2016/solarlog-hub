@@ -70,6 +70,30 @@ export interface Plant {
   azimuth?: number;
 }
 
+export interface WeatherNames {
+  measurement?: string;
+  system?: string;
+}
+
+/** Hourly weather of a day; radiation in W/m² is the mean of the hour before `time`. */
+export interface Weather {
+  date: string;
+  hours: {
+    time: string;
+    cloudCover: number | null;
+    directRadiation: number | null;
+    diffuseRadiation: number | null;
+  }[];
+  storeError: string | null;
+}
+
+export interface Forecast {
+  /** Today and tomorrow, in Wh. */
+  days: { date: string; energy: number | null }[];
+  /** Expected power of today in W. */
+  power: [string, number][];
+}
+
 export interface Installation {
   id: string;
   name: string;
@@ -80,6 +104,8 @@ export interface Installation {
   /** Someone else's plant. */
   observed?: true;
   alerts?: { enabled?: boolean; threshold?: number };
+  /** Names of the stored weather, where they differ from the defaults. */
+  weather?: WeatherNames;
   warning?: string;
 }
 

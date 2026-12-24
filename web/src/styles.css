@@ -1030,6 +1030,15 @@ details summary {
 .grid-cards > * {
   min-width: 0;
 }
+.weather {
+  margin-top: 1rem;
+}
+.weather h3 .muted {
+  font-weight: 400;
+}
+.weather .chart {
+  margin-bottom: 0.75rem;
+}
 .chart-head .actions {
   align-items: center;
 }

@@ -251,6 +251,20 @@ The small charts SHALL be reloaded when new data of the installation is stored, 
 - **WHEN** the newest stored record is 11 months old
 - **THEN** the entry shows the time of that record and no charts
 
+### Requirement: Weather next to the power curve
+For an installation with a location, the installation page SHALL show radiation and cloud cover of the selected day below the power curve, on the same time axis, and as a table. It SHALL name Open-Meteo as the source. When the weather cannot be loaded or stored, a message SHALL say so and the power curve SHALL stay.
+
+#### Scenario: Weak day
+- **WHEN** the user selects a day with little yield
+- **THEN** the page shows the clouds and the radiation of that day
+
+### Requirement: Forecast on the installation page
+With location, tilt, azimuth and power, the installation page SHALL show the expected yield of today and tomorrow and draw the expected power into today's curve of all inverters together. The form SHALL say which facts are needed for what, and that the rounded location is sent to the services.
+
+#### Scenario: Before the first import of the day
+- **WHEN** today has no stored values yet
+- **THEN** the curve of today shows the forecast alone
+
 ### Requirement: Quick search
 The header SHALL offer a search for installations on every page. It SHALL open with a click, with Ctrl+K or Cmd+K, and with `/` outside of input fields. The arrow keys SHALL move the selection, and Enter or a click SHALL open the page of the installation. The search SHALL close on Escape, on a click outside and when an installation is opened.
 
