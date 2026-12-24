@@ -128,7 +128,7 @@ On a screen 360 px wide the navigation SHALL be fully readable and no page SHALL
 
 #### Scenario: Navigation on a phone
 - **WHEN** the user opens an installation on a screen 360 px wide
-- **THEN** all navigation entries and the logout button are fully visible
+- **THEN** all navigation entries, the bell and the logout button are fully visible
 
 ### Requirement: Revenue section
 The installation form SHALL offer the plant facts in a section that is closed until one of them is set. The installation page SHALL show the revenue, and the payback when the cost is known, only when a feed-in tariff is set. It SHALL say when amounts are estimated from an assumed self-consumption and when yields before the first stored day are missing.
@@ -163,11 +163,11 @@ The UI SHALL have a page with the current warnings and the settings of e-mail an
 - **THEN** the result is shown and nothing is stored
 
 ### Requirement: Warnings next to the plants
-The overview and the installation page SHALL show the current warnings. Without warnings, nothing SHALL be shown there.
+The installation page SHALL show the current warnings of its installation. Without warnings, nothing SHALL be shown there. The overview SHALL NOT list warnings, so that it starts with the plants.
 
 #### Scenario: Failed inverter
 - **WHEN** a warning for `WR 1` of `Dach` is active
-- **THEN** the overview and the page of `Dach` show it
+- **THEN** the page of `Dach` shows it, and the overview shows it only in the bell
 
 ### Requirement: Stored data of an installation
 The installation page SHALL show the first and last record, the share of days with data and the number of missing days. It SHALL show every month since the first stored day in a grid of years and months that tells complete months, months with gaps, months with daily yields only and empty months apart, not by colour alone. It SHALL list the gaps with their dates.
@@ -186,3 +186,18 @@ The UI SHALL have a page, linked from the overview, that lists for every install
 #### Scenario: Eleven plants
 - **WHEN** the user opens the page
 - **THEN** the plants are queried one after the other and each row fills as soon as its answer is there
+
+### Requirement: Warning bell
+The header SHALL show a bell on every page. With current warnings it SHALL show their number. A click SHALL open a list with the installation, text and start of each warning, where the installation links to its page. Without warnings the list SHALL say so. The list SHALL close on Escape, on a click outside and when a link in it is followed. When the warnings cannot be loaded, the list SHALL show the error.
+
+#### Scenario: Four warnings
+- **WHEN** four warnings are active and the user opens any page
+- **THEN** the bell shows 4, and a click lists all four
+
+#### Scenario: Go to the plant
+- **WHEN** the user follows the link of `Dach` in the list
+- **THEN** the page of `Dach` opens and the list closes
+
+#### Scenario: Nothing wrong
+- **WHEN** no warning is active
+- **THEN** the bell shows no number, and the list says that there are no warnings

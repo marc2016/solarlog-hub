@@ -104,7 +104,7 @@ Stunde:
 
 Für jede Störung kommt eine Meldung und später eine Entwarnung. Tage, an denen kaum Ertrag zu erwarten ist, zählen
 nicht. Schnee und Schatten können trotzdem eine Warnung auslösen. Schwelle und Ein/Aus stellst du je Anlage ein, bei
-fremden Anlagen sind Warnungen anfangs aus. Aktuelle Warnungen zeigt die Oberfläche auch ohne Empfänger.
+fremden Anlagen sind Warnungen anfangs aus. Aktuelle Warnungen zeigt die Glocke oben auf jeder Seite, auch ohne Empfänger.
 
 - **E-Mail:** Du brauchst die SMTP-Zugangsdaten eines Postfachs. Manche Anbieter verlangen dafür ein App-Passwort.
 - **Pushover:** Lege auf [pushover.net](https://pushover.net/) eine Anwendung an und trage ihr Token und deinen

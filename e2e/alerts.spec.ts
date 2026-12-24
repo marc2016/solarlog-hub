@@ -3,7 +3,7 @@ import { FakeApi } from "./fakeApi.ts";
 
 const TEXT = "Wechselrichter WR 1 liefert nichts, während die anderen Strom erzeugen.";
 
-test("active warnings appear in the overview, at the plant and on the warnings page", async ({ page }) => {
+test("active warnings appear in the bell, at the plant and on the warnings page", async ({ page }) => {
   const api = new FakeApi();
   const roof = api.addInstallation({ name: "Dach" });
   const barn = api.addInstallation({ name: "Scheune" });
@@ -20,8 +20,19 @@ test("active warnings appear in the overview, at the plant and on the warnings p
   await api.install(page);
   const warnings = page.getByRole("region", { name: "Aktuelle Warnungen" });
   await page.goto("/");
+  const bell = page.getByRole("button", { name: "Aktuelle Warnungen: 1" });
+  await expect(bell).toHaveText("1");
+  await expect(page.getByTestId("inst-Dach")).toBeVisible();
+  await expect(warnings).toHaveCount(0);
+  await bell.click();
   await expect(warnings).toContainText(`Dach: ${TEXT}`);
-  await page.goto(`/installations/${roof.id}`);
+  await page.keyboard.press("Escape");
+  await expect(warnings).toHaveCount(0);
+  await bell.click();
+  await warnings.getByRole("link", { name: "Dach" }).click();
+  await expect(page).toHaveURL(`/installations/${roof.id}`);
+  // Only the page itself still shows it: the list of the bell has closed.
+  await expect(warnings).toHaveCount(1);
   await expect(warnings).toContainText(TEXT);
   await page.goto(`/installations/${barn.id}`);
   await expect(page.getByRole("heading", { name: "Scheune" })).toBeVisible();
@@ -29,6 +40,24 @@ test("active warnings appear in the overview, at the plant and on the warnings p
   await page.getByRole("link", { name: "Warnungen" }).click();
   await expect(warnings).toContainText("21.06.2024, 12:00");
   await expect(page.getByText(/Letzter Versand fehlgeschlagen/)).toBeVisible();
+});
+
+test("the bell without warnings and with an error", async ({ page }) => {
+  const api = new FakeApi();
+  await api.install(page);
+  await page.goto("/databases");
+  const bell = page.getByRole("button", { name: "Aktuelle Warnungen" });
+  await bell.click();
+  await expect(page.getByText("Zurzeit gibt es keine Warnungen.")).toBeVisible();
+  await expect(bell).toHaveText("");
+  await page.getByRole("heading", { name: "Datenbanken" }).click();
+  await expect(page.getByText("Zurzeit gibt es keine Warnungen.")).toBeHidden();
+
+  api.on("GET /api/alerts", async (route) => {
+    await route.fulfill({ status: 500, json: { error: "kaputt" } });
+  });
+  await bell.click();
+  await expect(page.getByText("Warnungen konnten nicht geladen werden: kaputt")).toBeVisible();
 });
 
 test("set up e-mail and Pushover and send test messages", async ({ page }) => {
@@ -53,7 +82,7 @@ test("set up e-mail and Pushover and send test messages", async ({ page }) => {
   }));
   await api.install(page);
   await page.goto("/alerts");
-  await expect(page.getByText("Zurzeit gibt es keine Warnungen.")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Zurzeit gibt es keine Warnungen.");
   await page.getByLabel("Warnungen per E-Mail schicken").check();
   await page.getByLabel("Empfänger", { exact: true }).fill("a@example.org, b@example.org");
   await page.getByLabel("Absender").fill("hub@example.org");
