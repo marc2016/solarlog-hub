@@ -6,6 +6,7 @@ function withData(api: FakeApi) {
   const now = new Date().toISOString();
   api.live[inst.id] = {
     dataTime: now,
+    lastRecordAt: now,
     totalPac: 5300,
     totalEday: 18_200,
     inverters: [

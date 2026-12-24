@@ -70,6 +70,7 @@ describe("live-data API (stubbed InfluxDB)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       dataTime: "2023-10-29T11:05:00.000Z",
+      lastRecordAt: "2023-10-29T11:05:00.000Z",
       totalPac: 5500,
       totalEday: 23000,
       inverters: [
@@ -99,6 +100,32 @@ describe("live-data API (stubbed InfluxDB)", () => {
     stub.queryRows = [];
     expect((await t.api({ url: `/api/installations/${id}/live` })).json()).toEqual({
       dataTime: null,
+      lastRecordAt: null,
+      totalPac: 0,
+      totalEday: 0,
+      inverters: [],
+    });
+  });
+
+  test("only old data: no values, but the time of the last record", async () => {
+    const { db, config } = memoryConfig("Speicher");
+    await db.write([
+      {
+        measurement: "solarlog_min",
+        tags: { group: "g", inverter: "WR 01", system: "Dach" },
+        time: "2023-01-23T07:20:00Z",
+        fields: {
+          Pac: { type: "float", value: 700 },
+          Eday: { type: "float", value: 900 },
+          temperature: { type: "int", value: 20 },
+        },
+      },
+    ]);
+    await t.store.createDatabase(config);
+    await t.store.updateDatabase(t.store.databases[0]!.id, { enabled: false });
+    expect((await t.api({ url: `/api/installations/${id}/live` })).json()).toEqual({
+      dataTime: null,
+      lastRecordAt: "2023-01-23T07:20:00.000Z",
       totalPac: 0,
       totalEday: 0,
       inverters: [],
@@ -176,14 +203,18 @@ describe("live-data API (stubbed InfluxDB)", () => {
   });
 
   test("results are cached for 60 s", async () => {
-    stub.queryRows = [];
+    stub.queryRows = [
+      { _time: "2023-10-29T11:05:00Z", _field: "Pac", _value: "3000", inverter: "WR 01", group: "Süd" },
+    ];
     await t.api({ url: `/api/installations/${id}/live` });
     await t.api({ url: `/api/installations/${id}/live` });
     expect(queries()).toHaveLength(1);
   });
 
   test("invalidate drops the cache of one installation only", async () => {
-    stub.queryRows = [];
+    stub.queryRows = [
+      { _time: "2023-10-29T11:05:00Z", _field: "Pac", _value: "3000", inverter: "WR 01", group: "Süd" },
+    ];
     const other = (
       await t.store.createInstallation({
         name: "Scheune",

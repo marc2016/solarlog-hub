@@ -36,6 +36,7 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
   const today = eday.reduce((a, b) => a + b, 0);
   api.live[inst.id] = {
     dataTime: iso(NOW.getTime()),
+    lastRecordAt: iso(NOW.getTime()),
     totalPac: series.reduce((sum, s) => sum + s.points.at(-1)![1], 0),
     totalEday: today,
     inverters: series.map((s, i) => ({

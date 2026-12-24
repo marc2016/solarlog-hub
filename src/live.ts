@@ -12,6 +12,8 @@ export interface LiveInverter extends InverterKey {
 }
 export interface LiveValues {
   dataTime: string | null;
+  /** Newest stored minute record, however old; null when nothing is stored. */
+  lastRecordAt: string | null;
   totalPac: number;
   totalEday: number;
   inverters: LiveInverter[];
@@ -85,11 +87,14 @@ export class LiveData {
     return this.query(database, "live", system, async (db) => {
       const rows = await db.latest(system, this.now().minus({ hours: 24 }));
       const inverters = rows.map((r) => ({ ...r, time: utcIso(r.time) })).sort(byKey);
+      const dataTime = inverters.reduce<string | null>(
+        (max, i) => (max === null || i.time > max ? i.time : max),
+        null,
+      );
+      const last = dataTime === null ? await db.lastRecord(system) : null;
       return {
-        dataTime: inverters.reduce<string | null>(
-          (max, i) => (max === null || i.time > max ? i.time : max),
-          null,
-        ),
+        dataTime,
+        lastRecordAt: dataTime ?? (last && utcIso(last)),
         totalPac: inverters.reduce((s, i) => s + i.pac, 0),
         totalEday: inverters.reduce((s, i) => s + i.eday, 0),
         inverters,

@@ -23,6 +23,7 @@ test("a failed import is highlighted with message and time", async ({ page }) =>
   const bad = api.addInstallation({ name: "Scheune" });
   api.live[ok.id] = {
     dataTime: new Date().toISOString(),
+    lastRecordAt: new Date().toISOString(),
     totalPac: 4250,
     totalEday: 12_400,
     inverters: [
@@ -60,6 +61,25 @@ test("a failed import is highlighted with message and time", async ({ page }) =>
   await expect(failed.getByText("Fehler", { exact: true })).toBeVisible();
   await expect(failed.getByText("connect ECONNREFUSED 192.168.1.20:21")).toBeVisible();
   await expect(failed.getByText("Letzter Import 21.06.2026, 12:00")).toBeVisible();
+});
+
+test("a plant without recent values shows when the last data came", async ({ page }) => {
+  const api = new FakeApi();
+  const old = api.addInstallation({ name: "Hausdach" });
+  api.addInstallation({ name: "Scheune" });
+  api.live[old.id] = {
+    dataTime: null,
+    lastRecordAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    totalPac: 0,
+    totalEday: 0,
+    inverters: [],
+  };
+  await api.install(page);
+  await page.goto("/");
+  await expect(
+    page.getByTestId("inst-Hausdach").getByText(/^Letzte Daten vom .+ \(vor 3 Tagen\)$/),
+  ).toBeVisible();
+  await expect(page.getByTestId("inst-Scheune").getByText("Noch keine Daten gespeichert.")).toBeVisible();
 });
 
 test("refreshes every 30 s and pauses while hidden", async ({ page }) => {
