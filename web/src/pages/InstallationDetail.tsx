@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import { useCanWrite } from "../account.ts";
 import {
   api,
   ApiError,
@@ -41,6 +42,7 @@ const NO_GROUP = "nogroup";
 
 export function InstallationDetail() {
   const { id } = useParams() as { id: string };
+  const canWrite = useCanWrite();
   const location = useLocation();
   const flash = (location.state as { flash?: string } | null)?.flash;
   const [inst, setInst] = useState<Installation | null>(null);
@@ -125,19 +127,21 @@ export function InstallationDetail() {
             <h1>{inst.name}</h1>
             <div className="sub">{sourceLabel(inst)}</div>
           </div>
-          <div className="actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void importNow()}
-              disabled={running}
-            >
-              <RefreshIcon spinning={running} /> {running ? "Import läuft …" : "Jetzt importieren"}
-            </button>
-            <Link to={`/installations/${id}/edit`} className="btn">
-              Bearbeiten
-            </Link>
-          </div>
+          {canWrite && (
+            <div className="actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void importNow()}
+                disabled={running}
+              >
+                <RefreshIcon spinning={running} /> {running ? "Import läuft …" : "Jetzt importieren"}
+              </button>
+              <Link to={`/installations/${id}/edit`} className="btn">
+                Bearbeiten
+              </Link>
+            </div>
+          )}
         </div>
       </div>
       {flash && <Notice kind="ok">{flash}</Notice>}

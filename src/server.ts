@@ -18,6 +18,7 @@ import type { Logger } from "./log.ts";
 import { ReferenceData } from "./reference.ts";
 import { WeatherData } from "./weather.ts";
 import { WeatherRecorder } from "./weatherRecorder.ts";
+import { UserStore } from "./users.ts";
 
 export const DEFAULT_WEB_DIR = fileURLToPath(new URL("../web/dist", import.meta.url));
 
@@ -38,6 +39,7 @@ export async function startServer(
 ): Promise<Server> {
   const { store, notices } = await openConfig(env.dataDir, processEnv);
   for (const n of notices) logger.info(n);
+  const users = await UserStore.open(env.dataDir);
   if (!env.adminPassword)
     logger.warn("ADMIN_PASSWORD is not set: the web UI and API are locked. Imports keep running.");
 
@@ -69,6 +71,7 @@ export async function startServer(
     {
       logger,
       adminPassword: env.adminPassword,
+      users,
       trustProxy: env.trustProxy,
       timezone: env.timezone,
       webDir,
