@@ -1,13 +1,5 @@
 import { Link } from "react-router-dom";
-import {
-  api,
-  type Alerts,
-  type Database,
-  type ImportStatus,
-  type Installation,
-  type LiveValues,
-} from "../api.ts";
-import { AlertList } from "../components/AlertList.tsx";
+import { api, type Database, type ImportStatus, type Installation, type LiveValues } from "../api.ts";
 import { Notice } from "../components/Field.tsx";
 import { AlertIcon, PlusIcon } from "../components/Icons.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
@@ -25,16 +17,14 @@ interface OverviewData {
   installations: Installation[];
   status: Record<string, ImportStatus>;
   databases: Database[];
-  alerts: Alerts;
   live: Record<string, LiveValues | { error: string }>;
 }
 
 async function loadOverview(): Promise<OverviewData> {
-  const [installations, status, databases, alerts] = await Promise.all([
+  const [installations, status, databases] = await Promise.all([
     api<Installation[]>("GET", "/api/installations"),
     api<Record<string, ImportStatus>>("GET", "/api/status"),
     api<Database[]>("GET", "/api/databases"),
-    api<Alerts>("GET", "/api/alerts"),
   ]);
   const live: OverviewData["live"] = {};
   if (databases.some((d) => d.enabled)) {
@@ -48,7 +38,7 @@ async function loadOverview(): Promise<OverviewData> {
       }),
     );
   }
-  return { installations, status, databases, alerts, live };
+  return { installations, status, databases, live };
 }
 
 export function sourceLabel(inst: Installation): string {
@@ -104,8 +94,6 @@ export function Overview() {
         </div>
       </div>
       {error && <Notice kind="warn">Aktualisierung fehlgeschlagen: {error}</Notice>}
-
-      <AlertList alerts={data.alerts.alerts} />
 
       {firstRun && (
         <section className="card" aria-labelledby="setup-title">

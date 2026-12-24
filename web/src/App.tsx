@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { api, setUnauthorizedHandler } from "./api.ts";
+import { AlertBell } from "./components/AlertBell.tsx";
 import { Logo } from "./components/Icons.tsx";
 import { setTimeZone } from "./format.ts";
 import { Alerts } from "./pages/Alerts.tsx";
@@ -73,9 +74,12 @@ export function App() {
             <NavLink to="/databases">Datenbanken</NavLink>
             <NavLink to="/alerts">Warnungen</NavLink>
           </nav>
-          <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
-            Abmelden
-          </button>
+          <div className="topbar-actions">
+            <AlertBell />
+            <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
+              Abmelden
+            </button>
+          </div>
         </div>
       </header>
       <main>
