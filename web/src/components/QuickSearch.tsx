@@ -78,12 +78,12 @@ export function QuickSearch() {
         id="search-panel"
         className="topbar-panel"
         popover="auto"
-        onToggle={(e) => {
-          if (e.newState === "open") void load();
-          else {
-            setQuery("");
-            setActive(0);
-          }
+        // Not onToggle: that event is skipped when the search closes and opens again at once.
+        onBeforeToggle={(e) => {
+          if (e.newState !== "open") return;
+          setQuery("");
+          setActive(0);
+          void load();
         }}
       >
         <div className="stack">

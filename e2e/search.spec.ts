@@ -77,3 +77,19 @@ test("shows when the plants cannot be loaded", async ({ page }) => {
   await page.keyboard.press("/");
   await expect(page.getByText("Anlagen konnten nicht geladen werden: kaputt")).toBeVisible();
 });
+
+test("starts empty when it is opened again at once", async ({ page }) => {
+  const { field, hits } = await setup(page);
+  await page.goto("/databases");
+  await page.getByRole("button", { name: "Anlage suchen" }).click();
+  await field.fill("sch");
+  await expect(hits).toHaveCount(2);
+  // Without a pause the browser reports closing and opening as a single toggle event.
+  await page.evaluate(() => {
+    const panel = document.getElementById("search-panel")!;
+    panel.hidePopover();
+    panel.showPopover();
+  });
+  await expect(field).toHaveValue("");
+  await expect(hits).toHaveCount(4);
+});
