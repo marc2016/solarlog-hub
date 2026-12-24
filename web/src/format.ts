@@ -37,6 +37,18 @@ export const formatMonth = (isoDate: string) =>
     new Date(`${isoDate}T00:00:00Z`),
   );
 
+/** "2031-06-04" -> "Juni" */
+export const formatMonthName = (isoDate: string) =>
+  new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "UTC" }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  );
+
+/** "2031-06-04" -> "4. Juni" */
+export const formatShortDay = (isoDate: string) =>
+  new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", timeZone: "UTC" }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  );
+
 /** Share of days with data; rounded down, so 100 % means that nothing is missing. */
 export const formatDayShare = (days: number, missing: number) =>
   missing === 0 ? "100 %" : `${nf(1).format(Math.floor((1 - missing / days) * 1000) / 10)} %`;
@@ -53,6 +65,15 @@ export function formatDateTime(iso: string | null | undefined): string {
 /** The local day of an instant. */
 export const formatDayOf = (iso: string) =>
   new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: zone }).format(new Date(iso));
+
+/** The local day of an instant as yyyy-MM-dd. */
+export const isoDayOf = (time: string | Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(time));
 
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return "–";
@@ -84,14 +105,7 @@ export function formatRelative(iso: string | null | undefined, now = Date.now())
 }
 
 /** Today's date (yyyy-MM-dd) in the server time zone. */
-export function todayIso(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
+export const todayIso = () => isoDayOf(new Date());
 
 export function formatInterval(seconds: number): string {
   if (seconds % 3600 === 0) return `${seconds / 3600} Std.`;

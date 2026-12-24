@@ -29,9 +29,9 @@ Vorhandene Daten und Einstellungen lassen sich übernehmen.
 
 ## So sieht es aus
 
-**Übersicht:** alle Anlagen mit aktueller Leistung, Tagesertrag und Stand des Imports, fremde Anlagen getrennt von den eigenen.
+**Übersicht:** alle Anlagen mit aktueller Leistung, Tagesertrag, kleinen Diagrammen für heute und den laufenden Monat und Stand des Imports, fremde Anlagen getrennt von den eigenen.
 
-![Übersicht mit zwei Anlagen, aktueller Leistung und Tagesertrag](docs/ui-overview.png)
+![Übersicht der Anlagen mit aktueller Leistung, Tagesertrag und kleinen Diagrammen](docs/ui-overview.png)
 
 **Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
 Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu. Mit der Anlagenleistung

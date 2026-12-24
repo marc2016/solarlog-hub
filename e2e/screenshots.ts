@@ -150,7 +150,7 @@ test("overview", async ({ page }) => {
   await setup(page);
   await page.goto("/");
   await page.getByText("Nachbar", { exact: true }).waitFor();
-  await page.screenshot({ path: file("overview"), clip: { x: 0, y: 0, width: 1200, height: 750 } });
+  await page.screenshot({ path: file("overview"), fullPage: true });
 });
 
 test("installation", async ({ page }) => {

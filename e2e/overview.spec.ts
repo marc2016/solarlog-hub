@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FakeApi } from "./fakeApi.ts";
+import { FakeApi, type FakeInstallation } from "./fakeApi.ts";
 
 test("empty configuration shows the setup steps", async ({ page }) => {
   const api = new FakeApi();
@@ -54,7 +54,7 @@ test("a failed import is highlighted with message and time", async ({ page }) =>
 
   const good = page.getByTestId("inst-Hausdach");
   await expect(good.getByText("4,25 kW")).toBeVisible();
-  await expect(good.getByText("12,4 kWh")).toBeVisible();
+  await expect(good.locator(".stats").getByText("12,4 kWh")).toBeVisible();
 
   const failed = page.getByTestId("inst-Scheune");
   await expect(failed).toHaveClass(/failed/);
@@ -101,6 +101,141 @@ test("refreshes every 30 s and pauses while hidden", async ({ page }) => {
   });
   await page.clock.runFor(95_000);
   expect(api.count("GET", "/api/status")).toBe(before + 1);
+});
+
+/** A plant with values of 21 June 2026, 13:30, two inverters and three stored days. */
+function addPlantWithCharts(api: FakeApi, name: string): FakeInstallation {
+  const inst = api.addInstallation({ name });
+  api.live[inst.id] = {
+    dataTime: "2026-06-21T11:30:00Z",
+    lastRecordAt: "2026-06-21T11:30:00Z",
+    totalPac: 3000,
+    totalEday: 12_000,
+    inverters: [],
+  };
+  const points = (factor: number) => [
+    ["2026-06-21T04:00:00Z", 100 * factor],
+    ["2026-06-21T10:00:00Z", 2000 * factor],
+    ["2026-06-21T11:30:00Z", 1000 * factor],
+  ];
+  api.power[`${inst.id}|2026-06-21`] = {
+    date: "2026-06-21",
+    series: [
+      { inverter: "WR 1", group: "nogroup", points: points(1) },
+      { inverter: "WR 2", group: "nogroup", points: points(2) },
+    ],
+  };
+  // Nothing is stored for today yet.
+  api.yieldData[inst.id] = {
+    days: 21,
+    total: [
+      ["2026-06-01", 40_000],
+      ["2026-06-03", 30_000],
+      ["2026-06-20", 20_000],
+    ],
+    series: [],
+  };
+  return inst;
+}
+
+test("small charts show today and the month", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-21T11:31:00Z"));
+  const api = new FakeApi();
+  addPlantWithCharts(api, "Hausdach");
+  await api.install(page);
+  await page.goto("/");
+  const card = page.getByTestId("inst-Hausdach");
+
+  const curve = card.getByRole("img", { name: "Leistung heute, höchstens 6,00 kW" });
+  await expect(card.getByText("max. 6,00 kW")).toBeVisible();
+  const box = (await curve.boundingBox())!;
+  // 12:00 is 6 of the 14 hours between 06:00 and 20:00.
+  await curve.hover({ position: { x: (box.width * 6) / 14, y: 10 } });
+  await expect(card.getByText("12:00", { exact: true })).toBeVisible();
+  await expect(card.getByText("6,00 kW", { exact: true })).toBeVisible();
+
+  // 40 + 30 + 20 kWh, and 12 kWh of today from the current values
+  const month = card.getByRole("img", { name: "Tageserträge im Juni, zusammen 102 kWh" });
+  await expect(month.locator("span")).toHaveCount(30);
+  await month.hover({ position: { x: (box.width * 2.5) / 30, y: 10 } });
+  await expect(card.getByText("3. Juni")).toBeVisible();
+  await expect(card.getByText("30,0 kWh")).toBeVisible();
+  await month.hover({ position: { x: (box.width * 1.5) / 30, y: 10 } });
+  await expect(card.getByText("2. Juni")).toBeVisible();
+  await expect(card.getByText("–", { exact: true })).toBeVisible();
+});
+
+test("plants without current data have no empty charts", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-21T11:31:00Z"));
+  const api = new FakeApi();
+  const paused = addPlantWithCharts(api, "Scheune");
+  const stopped = api.addInstallation({ name: "Werkstatt" });
+  const none = { dataTime: null, totalPac: 0, totalEday: 0, inverters: [] };
+  api.live[paused.id] = { ...none, lastRecordAt: "2026-06-03T15:00:00Z" };
+  api.power = {};
+  api.live[stopped.id] = { ...none, lastRecordAt: "2025-07-01T15:00:00Z" };
+  await api.install(page);
+  await page.goto("/");
+
+  const card = page.getByTestId("inst-Scheune");
+  await expect(card.getByText("Noch keine Daten", { exact: true })).toBeVisible();
+  await expect(card.getByRole("img", { name: "Tageserträge im Juni, zusammen 90,0 kWh" })).toBeVisible();
+
+  await expect(page.getByTestId("inst-Werkstatt").getByText(/^Letzte Daten vom/)).toBeVisible();
+  await expect(page.getByTestId("inst-Werkstatt").getByRole("img")).toHaveCount(0);
+  expect(api.count("GET", `/api/installations/${stopped.id}/power`)).toBe(0);
+  expect(api.count("GET", `/api/installations/${stopped.id}/yield`)).toBe(0);
+});
+
+test("the small charts are only reloaded for new data", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-06-21T11:31:00Z") });
+  const api = new FakeApi();
+  const { id } = addPlantWithCharts(api, "Hausdach");
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByText("max. 6,00 kW")).toBeVisible();
+  const loads = () => api.count("GET", `/api/installations/${id}/power`);
+  const refreshes = () => api.count("GET", `/api/installations/${id}/live`);
+  const [first, refreshed] = [loads(), refreshes()];
+
+  await page.clock.runFor(31_000);
+  await expect.poll(refreshes).toBe(refreshed + 1);
+  expect(loads()).toBe(first);
+
+  Object.assign(api.live[id] as object, { dataTime: "2026-06-21T11:35:00Z" });
+  await page.clock.runFor(30_000);
+  await expect.poll(loads).toBe(first + 1);
+});
+
+test("a failed chart query leaves the current values", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-21T11:31:00Z"));
+  const api = new FakeApi();
+  const { id } = addPlantWithCharts(api, "Hausdach");
+  api.on(`GET /api/installations/${id}/yield`, (route) =>
+    route.fulfill({ status: 502, json: { error: "Datenbankabfrage fehlgeschlagen: timeout" } }),
+  );
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByText("3,00 kW")).toBeVisible();
+  await expect(
+    page.getByText("Diagramme nicht verfügbar: Datenbankabfrage fehlgeschlagen: timeout"),
+  ).toBeVisible();
+});
+
+test("the small charts fit on a phone", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-21T11:31:00Z"));
+  const api = new FakeApi();
+  addPlantWithCharts(api, "Hausdach");
+  await api.install(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await expect(page.getByText("max. 6,00 kW")).toBeVisible();
+  const cut = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll(".mini-head")].map(
+      (e) => e.scrollWidth - e.clientWidth,
+    ),
+  );
+  expect(cut).toEqual([0, 0, 0]);
 });
 
 test("the navigation fits on a phone", async ({ page }) => {
