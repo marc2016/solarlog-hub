@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import type { Plant } from "./config/plant.ts";
+import { AnswerCache, coarse, fetchJson, noData, withParams } from "./publicService.ts";
 
 /** Where a plant stands and how its modules face, as needed by the services below. */
 export interface Site {
@@ -21,9 +22,6 @@ const SYSTEM_LOSS_PERCENT = 14;
 const HOUR = 3_600_000;
 const IRRADIATION_TTL = 6 * HOUR;
 const MONTHLY_TTL = 30 * 24 * HOUR;
-/** A failed service is asked again only after this time. */
-const FAILURE_TTL = 10 * 60_000;
-const TIMEOUT_MS = 15_000;
 
 export interface ReferenceUrls {
   openMeteo: string;
@@ -43,22 +41,21 @@ export function siteOf(plant: Plant | undefined): Site | null {
   return { latitude, longitude, tilt, azimuth };
 }
 
-/** Two decimals are about a kilometre: enough for the weather, and not the exact address. */
-const coarse = (degrees: number) => degrees.toFixed(2);
-
 /** Expected yields in kWh per kWp from public services, cached. */
 export class ReferenceData {
-  private readonly cache = new Map<string, { expires: number; value: Promise<unknown> }>();
+  private readonly cache: AnswerCache;
 
   constructor(
     private readonly zone: string,
     private readonly urls: ReferenceUrls = URLS,
-    private readonly now: () => number = Date.now,
-  ) {}
+    now: () => number = Date.now,
+  ) {
+    this.cache = new AnswerCache(now);
+  }
 
   /** Expected yield per local day from satellite irradiance; days with gaps are left out. */
   dailyYields(site: Site, from: string, to: string): Promise<Map<string, number>> {
-    const url = this.url(this.urls.openMeteo, {
+    const url = withParams(this.urls.openMeteo, {
       latitude: coarse(site.latitude),
       longitude: coarse(site.longitude),
       hourly: "global_tilted_irradiance",
@@ -69,7 +66,7 @@ export class ReferenceData {
       end_date: to,
       models: "satellite_radiation_seamless",
     });
-    return this.cached(url, IRRADIATION_TTL, async () => {
+    return this.cache.get(url, IRRADIATION_TTL, async () => {
       const body = (await fetchJson(url)) as {
         hourly?: { time?: unknown; global_tilted_irradiance?: unknown };
       };
@@ -82,7 +79,7 @@ export class ReferenceData {
 
   /** Long-term average yield per day for each month, January first. */
   monthlyAverages(site: Site): Promise<number[]> {
-    const url = this.url(this.urls.pvgis, {
+    const url = withParams(this.urls.pvgis, {
       lat: coarse(site.latitude),
       lon: coarse(site.longitude),
       peakpower: "1",
@@ -91,7 +88,7 @@ export class ReferenceData {
       aspect: String(site.azimuth),
       outputformat: "json",
     });
-    return this.cached(url, MONTHLY_TTL, async () => {
+    return this.cache.get(url, MONTHLY_TTL, async () => {
       const body = (await fetchJson(url)) as {
         outputs?: { monthly?: { fixed?: { month: number; E_d: number }[] } };
       };
@@ -99,21 +96,6 @@ export class ReferenceData {
       if (!Array.isArray(months) || months.length !== 12) throw noData(url);
       return [...months].sort((a, b) => a.month - b.month).map((m) => m.E_d);
     });
-  }
-
-  private url(base: string, params: Record<string, string>): string {
-    return `${base}?${new URLSearchParams(params).toString()}`;
-  }
-
-  private cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
-    const now = this.now();
-    for (const [k, v] of this.cache) if (v.expires <= now) this.cache.delete(k);
-    const hit = this.cache.get(key);
-    if (hit) return hit.value as Promise<T>;
-    const entry = { expires: now + ttl, value: load() };
-    this.cache.set(key, entry);
-    entry.value.catch(() => (entry.expires = this.now() + FAILURE_TTL));
-    return entry.value;
   }
 }
 
@@ -157,28 +139,4 @@ function sumDays(times: string[], values: (number | null)[], zone: string): Map<
     if (hours >= Math.min(24, expected)) result.set(date, (sum / 1000) * PERFORMANCE_RATIO);
   }
   return result;
-}
-
-const noData = (url: string) => new Error(`${new URL(url).host} liefert gerade keine Daten`);
-
-async function fetchJson(url: string): Promise<unknown> {
-  const { host } = new URL(url);
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { "user-agent": "solarlog-hub" },
-    });
-  } catch (err) {
-    throw new Error(`${host} ist nicht erreichbar`, { cause: err });
-  }
-  const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    // Open-Meteo explains itself in `reason`, PVGIS in `message`.
-    const { reason, message } = (body ?? {}) as { reason?: unknown; message?: unknown };
-    throw new Error(`${host} meldet: ${String(reason ?? message ?? `HTTP ${response.status}`)}`);
-  }
-  // During maintenance PVGIS redirects to a web page.
-  if (body === null) throw noData(url);
-  return body;
 }

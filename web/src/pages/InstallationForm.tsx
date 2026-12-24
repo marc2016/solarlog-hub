@@ -4,7 +4,13 @@ import { api, ApiError, type FieldErrors, type Installation, type TestResult } f
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { Field, Notice } from "../components/Field.tsx";
 import { BackIcon, PlugIcon } from "../components/Icons.tsx";
-import { EMPTY_PLANT, PlantFields, plantState, type PlantState } from "../components/PlantFields.tsx";
+import {
+  EMPTY_PLANT,
+  PlantFields,
+  plantState,
+  type PlantState,
+  type WeatherState,
+} from "../components/PlantFields.tsx";
 import { SecretInput, secretPayload, type SecretState } from "../components/SecretInput.tsx";
 
 interface FormState {
@@ -20,6 +26,7 @@ interface FormState {
   password: SecretState;
   directory: string;
   plant: PlantState;
+  weather: WeatherState;
   /** null = not chosen: on for own plants, off for observed ones */
   alertsEnabled: boolean | null;
   threshold: string;
@@ -38,6 +45,7 @@ const EMPTY: FormState = {
   password: { mode: "set", value: "" },
   directory: "/",
   plant: EMPTY_PLANT,
+  weather: { measurement: "", system: "" },
   alertsEnabled: null,
   threshold: "",
 };
@@ -57,6 +65,7 @@ function fromInstallation(i: Installation): FormState {
     password: s.type === "ftp" && s.passwordSet ? { mode: "keep" } : { mode: "set", value: "" },
     directory: s.type === "http" ? "/" : s.directory,
     plant: plantState(i.plant),
+    weather: { measurement: i.weather?.measurement ?? "", system: i.weather?.system ?? "" },
     alertsEnabled: i.alerts?.enabled ?? null,
     threshold: String(i.alerts?.threshold ?? ""),
   };
@@ -115,6 +124,7 @@ export function InstallationForm() {
       observed: form.observed,
       source: sourcePayload(form),
       plant: form.plant,
+      weather: form.weather,
       alerts: { enabled: form.alertsEnabled, threshold: form.threshold },
     };
     try {
@@ -350,9 +360,11 @@ export function InstallationForm() {
 
         <PlantFields
           value={form.plant}
+          weather={form.weather}
           errors={errors}
           open={original?.plant !== undefined}
           onChange={(v) => set("plant", v)}
+          onWeatherChange={(v) => set("weather", v)}
         />
 
         <fieldset>

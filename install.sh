@@ -169,6 +169,8 @@ usable_exporters () {
   done
 }
 
+weather_exporters () { service_images | sed -n 's/ [^ ]*open[-_]meteo[-_]exporter[^ ]*$//p'; }
+
 plant_name () { name_=$(env_of "$1" SOLAR_LOG_NAME); echo "${name_:-PV-Anlage}"; }
 
 # "address / organisation / bucket" an exporter writes to, without credentials
@@ -361,6 +363,7 @@ show_detected () {
           if [ "$KIND" = python ] || [ "$KIND" = pythons ]; then what="Solarlog Exporter, Python-Version"; fi
           if [ "$KIND" = exporter2 ]; then what="Solarlog Exporter 2"; fi ;;
         *solarlog[-_]hub*) what="Solarlog Hub" ;;
+        *open[-_]meteo[-_]exporter*) what="Open-Meteo-Exporter" ;;
         *influxdb:1*) what="InfluxDB 1" ;;
         *influxdb:2*) what="InfluxDB 2" ;;
         *influxdb*) what="InfluxDB" ;;
@@ -1063,6 +1066,7 @@ restore_exporter () { # BACKUP
   fi
   if restore_files "$source" && compose up -d "$SERVICE"; then
     ok "Der Exporter ist wieder gestartet."
+    start_weather "$source"
   else
     error "Der Exporter ist nicht gestartet. Die alten Dateien liegen in $source."
   fi
@@ -1072,6 +1076,7 @@ restore_exporter () { # BACKUP
 restore_exporters () { # BACKUP
   if ! compose rm -sf "$SERVICE"; then error "Der Hub lässt sich nicht beenden."; return; fi
   restore_files "$1" || { error "Die alten Dateien liegen in $1."; return; }
+  start_weather "$1"
   running=$(cat "$1/exporter-liefen")
   if [ -z "$running" ]; then
     ok "Der alte Stand ist wiederhergestellt. Vorher lief kein Exporter, deshalb wurde keiner gestartet."
@@ -1080,6 +1085,138 @@ restore_exporters () { # BACKUP
   # shellcheck disable=SC2086 # service names are words
   if compose up -d $running; then ok "Die Exporter sind wieder gestartet."
   else error "Die Exporter sind nicht gestartet. Die alten Dateien liegen in $1."; fi
+}
+
+# Weather exporters that move_weather switched off after this switch
+start_weather () { # BACKUP
+  [ -s "$1/wetter-liefen" ] || return 0
+  # shellcheck disable=SC2046 # service names are words
+  if compose up -d $(cat "$1/wetter-liefen"); then ok "Die Open-Meteo-Exporter sind wieder gestartet."
+  else error "Die Open-Meteo-Exporter sind nicht gestartet."; fi
+}
+
+# Per weather exporter: service, latitude, longitude, measurement, system and two more names
+# its plant could have, separated by tabs. No secrets.
+weather_settings () (
+  # Exporters replaced by the hub are hidden behind a profile.
+  CONFIG=$(compose --profile exporter-alt config 2>/dev/null)
+  for name in $1; do
+    suffix=$(printf '%s' "$name" | sed 's/.*exporter[-_]*//')
+    neighbour=$(service_images | grep 'solarlog[-_]exporter' | cut -d' ' -f1 | while read -r other; do
+      if [ -n "$suffix" ] && [ "$(printf '%s' "$other" | sed 's/.*exporter[-_]*//')" = "$suffix" ]; then plant_name "$other"; fi
+    done | head -n 1)
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$(env_of "$name" OPEN_METEO_LATITUDE)" \
+      "$(env_of "$name" OPEN_METEO_LONGITUDE)" "$(env_of "$name" OPEN_METEO_INFLUXDB_MEASUREMENT)" \
+      "$(env_of "$name" SYSTEM_NAME)" "$(env_of "$name" SOLAR_LOG_NAME)" "$neighbour"
+  done
+)
+
+# Gives the settings on stdin to the running hub through its API. Prints "ok" or "no", the
+# service and a text per line, separated by tabs.
+# shellcheck disable=SC2016 # JavaScript
+configure_weather () {
+  docker compose exec -T "$SERVICE" node -e '
+    const base = "http://127.0.0.1:" + (process.env.HTTP_PORT || 8080);
+    const fail = (text) => { console.error(text); process.exit(1); };
+    let cookie = "";
+    const api = async (method, path, body) => {
+      const response = await fetch(base + path, {
+        method,
+        headers: { origin: base, cookie, "content-type": "application/json" },
+        body: body && JSON.stringify(body),
+      });
+      cookie ||= response.headers.get("set-cookie")?.split(";")[0] ?? "";
+      const answer = await response.json().catch(() => null);
+      if (response.ok) return answer;
+      throw new Error(Object.values(answer?.fields ?? {}).join(", ") || answer?.error || "HTTP " + response.status);
+    };
+    (async () => {
+      const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(Boolean);
+      await api("POST", "/api/login", { password: process.env.ADMIN_PASSWORD ?? "" });
+      const plants = await api("GET", "/api/installations");
+      const print = (...parts) => console.log(parts.map((p) => p.replace(/\p{Cc}/gu, "")).join("\t"));
+      for (const line of lines) {
+        const [service, latitude, longitude, measurement, system, ...names] = line.split("\t");
+        const same = (name) => name && plants.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+        const plant = [system, ...names].map(same).find(Boolean);
+        const where = "Koordinaten " + latitude + ", " + longitude;
+        if (!plant) { print("no", service, "keine passende Anlage im Hub, " + where); continue; }
+        try {
+          const known = plant.plant?.latitude !== undefined;
+          const saved = await api("PUT", "/api/installations/" + plant.id, {
+            plant: { ...plant.plant, ...(known ? {} : { latitude, longitude }) },
+            weather: { measurement, system: system === plant.name ? "" : system },
+          });
+          if (saved.plant?.latitude === undefined) print("no", service, "keine Koordinaten eingetragen");
+          else if (measurement && !saved.weather) print("no", service, "dieser Hub kann noch kein Wetter speichern");
+          else print("ok", service, plant.name + (known ? " (Standort war schon eingetragen)" : ""));
+        } catch (err) { print("no", service, plant.name + ": " + err.message + ", " + where); }
+      }
+    })().catch((err) => fail(err.message));'
+}
+
+# Hides services behind the profile of the replaced exporters. Fails when that needs a person.
+switch_off () { # SERVICES
+  for f in compose.override.yaml compose.override.yml docker-compose.override.yml docker-compose.override.yaml; do
+    if [ -f "$f" ] && { [ "$f" != "$OVERRIDE" ] || ! own_override; }; then
+      say "Die Ergänzung $f ist nicht von diesem Skript. Entferne diese Dienste selbst aus $COMPOSE_NAME:"
+      printf '%s\n' "$1" | sed 's/^/  - /'
+      return 1
+    fi
+  done
+  backup_files wetter || { error "Sicherung fehlgeschlagen. Die Open-Meteo-Exporter laufen weiter."; return 1; }
+  if [ ! -f "$OVERRIDE" ]; then printf '%s\nservices:\n' "$MARKER" > "$OVERRIDE"; fi
+  new=$(mktemp) || return 1
+  awk -v names="$(printf '%s' "$1" | tr '\n' ' ')" '
+    { print }
+    /^services:/ {
+      print "  # Open-Meteo-Exporter, abgeschaltet: Das Wetter holt der Hub."
+      n = split(names, name, " ")
+      for (i = 1; i <= n; i++) printf "  %s:\n    profiles: [\"exporter-alt\"]\n", name[i]
+      print ""
+    }' "$OVERRIDE" > "$new" && cat "$new" > "$OVERRIDE"
+  rm -f "$new"
+  if ! compose config -q || compose config --services | grep -qxF "$1"; then
+    if [ -f "$BACKUP/$OVERRIDE" ]; then cat "$BACKUP/$OVERRIDE" > "$OVERRIDE"; else rm -f "$OVERRIDE"; fi
+    error "Die Open-Meteo-Exporter ließen sich nicht abschalten und laufen weiter. Entferne sie selbst aus $COMPOSE_NAME."
+    return 1
+  fi
+}
+
+move_weather () {
+  title "Open-Meteo-Exporter in den Hub übernehmen"
+  names=$(weather_exporters)
+  settings=$(weather_settings "$names")
+  say "Das passiert:"
+  say "  1. Der Hub wird aktualisiert."
+  say "  2. Er bekommt Standort, Messung und Namen von: $(printf '%s' "$names" | tr '\n' ' ')"
+  say "  3. Er schreibt das Wetter stündlich in seine Datenbanken, im selben Format wie bisher."
+  say "  4. Übernommene Open-Meteo-Exporter werden in $OVERRIDE abgeschaltet."
+  say "$COMPOSE_NAME und gespeicherte Daten bleiben unverändert."
+  confirm "Jetzt übernehmen?" || return
+
+  fetch_image "$IMAGE" || return
+  if ! compose up -d "$SERVICE" || ! wait_healthy; then error "Der Hub ist nicht gestartet."; return; fi
+  if ! result=$(printf '%s\n' "$settings" | configure_weather); then
+    error "Die Einstellungen ließen sich nicht übernehmen. Die Open-Meteo-Exporter laufen weiter."
+    return
+  fi
+  tab=$(printf '\t')
+  printf '%s\n' "$result" | while IFS=$tab read -r state name text; do
+    if [ "$state" = ok ]; then ok "$name: $text"; else say "Nicht übernommen: $name, $text"; fi
+  done
+  moved=$(printf '%s\n' "$result" | sed -n "s/^ok$tab\([^$tab]*\)$tab.*/\1/p")
+  if [ -z "$moved" ]; then return; fi
+
+  running=$(for name in $moved; do
+    case $(container_state "$name") in "nicht angelegt" | gestoppt) ;; *) echo "$name" ;; esac
+  done)
+  switch_off "$moved" || return
+  source=$(last_switch_backup)
+  if [ -n "$source" ] && [ -n "$running" ]; then printf '%s\n' "$running" >> "$source/wetter-liefen"; fi
+  remove_exporters "$moved"
+  ok "Das Wetter holt jetzt der Hub."
+  say "Für eine Ertragsprognose trage in der Oberfläche bei jeder Anlage Leistung, Neigung und Ausrichtung ein."
 }
 
 update_hub () {
@@ -1177,7 +1314,8 @@ menu () {
     hub)
       add update "Solarlog Hub aktualisieren"
       if [ -n "$(last_switch_backup)" ]; then add back "Zurück zum Exporter"; fi
-      add logs "Letzte Meldungen des Hubs zeigen" ;;
+      add logs "Letzte Meldungen des Hubs zeigen"
+      if [ -n "$(weather_exporters)" ]; then add weather "Open-Meteo-Exporter in den Hub übernehmen"; fi ;;
     several)
       say "  Hier stehen Hub, Exporter 2 und Python-Version nebeneinander. Das stellt das Skript nicht automatisch um."
       say "  Anleitung: $GUIDE" ;;
@@ -1203,6 +1341,7 @@ menu () {
     back) back_to_exporter ;;
     update) update_hub ;;
     logs) show_logs ;;
+    weather) move_weather ;;
     *) say "Diese Auswahl gibt es nicht." ;;
   esac
 }

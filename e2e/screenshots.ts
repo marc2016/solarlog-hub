@@ -26,13 +26,13 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
     source: { type: "ftp", host, port: 21, username: "solarlog", directory: "/", passwordSet: true },
   });
   const times: number[] = [];
-  for (let t = START; t <= NOW.getTime(); t += 5 * MINUTE) times.push(t);
+  for (let t = START; t <= NOW.getTime(); t += 10 * MINUTE) times.push(t);
   const series = inverters.map(({ group, peak }, i) => ({
     inverter: `WR ${i + 1}`,
     group,
     points: times.map((t) => [iso(t), power(t, peak)] as [string, number]),
   }));
-  const eday = series.map((s) => Math.round(s.points.reduce((sum, [, w]) => sum + w / 12, 0)));
+  const eday = series.map((s) => Math.round(s.points.reduce((sum, [, w]) => sum + w / 6, 0)));
   const today = eday.reduce((a, b) => a + b, 0);
   api.live[inst.id] = {
     dataTime: iso(NOW.getTime()),
@@ -60,6 +60,34 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
   };
   const kwh = today / 1000;
   inst.plant = { feedInTariff: 8.11, cost: 14_900, commissionedOn: "2021-04-12", peakPower: 9.8 };
+  Object.assign(inst.plant, { latitude: 51.34, longitude: 9.48, tilt: 35, azimuth: 30 });
+  const peak = inverters.reduce((sum, i) => sum + i.peak, 0);
+  const expected: [string, number][] = [];
+  for (let t = START; t <= START + DAY_LENGTH; t += 10 * MINUTE)
+    expected.push([iso(t), Math.max(0, peak * 0.97 * Math.sin((Math.PI * (t - START)) / DAY_LENGTH) ** 1.4)]);
+  const energy = expected.reduce((sum, [, w]) => sum + w / 6, 0);
+  api.forecast[inst.id] = {
+    days: [
+      { date: DAY, energy },
+      { date: "2026-06-22", energy: energy * 0.62 },
+    ],
+    power: expected,
+  };
+  const midnight = new Date(`${DAY}T00:00:00+02:00`).getTime();
+  api.weather[inst.id] = {
+    date: DAY,
+    hours: Array.from({ length: 24 }, (_, h) => {
+      const x = (midnight + h * 60 * MINUTE - START) / DAY_LENGTH;
+      const sun = x > 0 && x < 1 ? Math.sin(Math.PI * x) : 0;
+      return {
+        time: iso(midnight + h * 60 * MINUTE),
+        cloudCover: Math.round(22 + 16 * Math.sin(h * 0.9)),
+        directRadiation: Math.round(610 * sun ** 1.5),
+        diffuseRadiation: Math.round(170 * sun),
+      };
+    }),
+    storeError: null,
+  };
   const wave = (i: number, phase: number) => 0.72 + 0.28 * Math.sin(i * 1.7 + phase) * Math.cos(i * 0.6);
   const values = (factor: number, phase = 0) => Array.from({ length: 30 }, (_, i) => factor * wave(i, phase));
   api.comparison[inst.id] = {
@@ -156,7 +184,7 @@ test("overview", async ({ page }) => {
 test("installation", async ({ page }) => {
   const roof = await setup(page);
   await page.goto(`/installations/${roof.id}`);
-  await page.locator("canvas").nth(1).waitFor();
+  await page.locator("canvas").nth(3).waitFor();
   await page.screenshot({ path: file("detail"), fullPage: true });
 });
 

@@ -24,17 +24,15 @@ describe("site of a plant", () => {
     ).toEqual({ peakPower: 10, latitude: 51.34, longitude: 9.4789, tilt: 30, azimuth: -45 });
   });
 
-  test("only complete", () => {
+  test.each([
+    [{ latitude: 51 }, ["plant.longitude"]],
+    [{ tilt: 30 }, ["plant.azimuth", "plant.latitude", "plant.longitude", "plant.peakPower"]],
+  ])("incomplete: %o", (input, missing) => {
     try {
-      build({ latitude: 51 });
+      build(input);
       expect.unreachable();
     } catch (err) {
-      expect(Object.keys((err as ValidationError).fields).sort()).toEqual([
-        "plant.azimuth",
-        "plant.longitude",
-        "plant.peakPower",
-        "plant.tilt",
-      ]);
+      expect(Object.keys((err as ValidationError).fields).sort()).toEqual(missing);
     }
   });
 });

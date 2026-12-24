@@ -15,7 +15,7 @@ export interface Plant {
   selfConsumption?: number;
   /** Purchase cost in euros. */
   cost?: number;
-  /** Degrees north. The site is only used for reference yields. */
+  /** Degrees north. The location is only used for weather and expected yields. */
   latitude?: number;
   /** Degrees east. */
   longitude?: number;
@@ -82,11 +82,15 @@ export function buildPlant(
     !failed("feedInTariff")
   )
     errors["plant.feedInTariff"] = "Für die Beträge wird die Vergütung gebraucht, notfalls 0";
-  const site = ["latitude", "longitude", "tilt", "azimuth"] as const;
-  if (site.some((key) => plant[key] !== undefined))
-    for (const key of [...site, "peakPower"] as const)
-      if (plant[key] === undefined && !failed(key))
-        errors[`plant.${key}`] = "Wird für den Vergleich gebraucht";
+  const needs = (when: (keyof Plant)[], needed: (keyof Plant)[], message: string) => {
+    if (when.every((key) => plant[key] === undefined)) return;
+    for (const key of needed)
+      if (plant[key] === undefined && !failed(key)) errors[`plant.${key}`] ??= message;
+  };
+  const location = ["latitude", "longitude"] as const;
+  const angles = ["tilt", "azimuth"] as const;
+  needs([...location], [...location], "Breitengrad und Längengrad gehören zusammen");
+  needs([...angles], [...location, ...angles, "peakPower"], "Wird für den erwarteten Ertrag gebraucht");
   return Object.keys(plant).length > 0 ? plant : undefined;
 }
 
