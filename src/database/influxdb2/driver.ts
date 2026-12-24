@@ -9,7 +9,14 @@ import type {
   LatestRow,
   ValueRow,
 } from "../types.ts";
-import { dailyYieldQuery, lastRecordQuery, latestQuery, powerQuery } from "./flux.ts";
+import {
+  dailyYieldQuery,
+  firstRecordQuery,
+  lastRecordQuery,
+  latestQuery,
+  powerQuery,
+  recordedHoursQuery,
+} from "./flux.ts";
 import { testInflux, type InfluxSettings } from "./test.ts";
 import { PointWriter, WRITE_OPTIONS } from "./writer.ts";
 
@@ -35,11 +42,24 @@ class InfluxDatabase implements Database {
     this.queries = this.client.getQueryApi(settings.org);
   }
 
-  async lastRecord(system: string): Promise<DateTime | null> {
-    const [row] = await this.queries.collectRows<Row>(lastRecordQuery(this.settings.bucket, system));
+  lastRecord(system: string): Promise<DateTime | null> {
+    return this.recordTime(lastRecordQuery(this.settings.bucket, system));
+  }
+
+  firstRecord(system: string): Promise<DateTime | null> {
+    return this.recordTime(firstRecordQuery(this.settings.bucket, system));
+  }
+
+  private async recordTime(query: string): Promise<DateTime | null> {
+    const [row] = await this.queries.collectRows<Row>(query);
     if (!row) return null;
-    const last = time(row);
-    return last.isValid ? last : null;
+    const found = time(row);
+    return found.isValid ? found : null;
+  }
+
+  async recordedHours(system: string): Promise<DateTime[]> {
+    const rows = await this.queries.collectRows<Row>(recordedHoursQuery(this.settings.bucket, system));
+    return rows.map((r) => DateTime.fromISO(str(r._value), { zone: "utc" }));
   }
 
   async write(points: PointData[]): Promise<void> {

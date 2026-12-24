@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import type { DatabaseConfig } from "./config/schema.ts";
+import { computeCoverage, type Coverage } from "./coverage.ts";
 import { getDriver } from "./database/registry.ts";
 import type { Database, InverterKey, ValueRow } from "./database/types.ts";
 
@@ -130,6 +131,23 @@ export class LiveData {
   async allYields(database: DatabaseConfig, system: string): Promise<[string, number][]> {
     const start = DateTime.fromISO("2000-01-01", { zone: this.zone });
     return (await this.dailyYields(database, system, 0, start)).total;
+  }
+
+  /** First and last record and the gaps in between. */
+  async coverage(database: DatabaseConfig, system: string): Promise<Coverage> {
+    const today = this.dayBounds(undefined)!.date;
+    const [yields, records] = await Promise.all([
+      this.allYields(database, system),
+      this.query(database, "records", system, async (db) => {
+        const [firstRecord, lastRecord, hours] = await Promise.all([
+          db.firstRecord(system),
+          db.lastRecord(system),
+          db.recordedHours(system),
+        ]);
+        return { firstRecord, lastRecord, hours };
+      }),
+    ]);
+    return computeCoverage({ ...records, yieldDays: yields.map(([day]) => day) }, today, this.zone);
   }
 
   private dailyYields(

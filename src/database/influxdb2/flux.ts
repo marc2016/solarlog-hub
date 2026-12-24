@@ -13,14 +13,28 @@ const from = (bucket: string, range: string, measurement: string, system: string
 
 const utc = (t: DateTime) => t.toUTC().toISO()!;
 
-export const lastRecordQuery = (bucket: string, system: string) =>
+const outermostRecordQuery = (bucket: string, system: string, end: "first" | "last") =>
   `${from(bucket, "start: 0", MEASUREMENT_MIN, system)}
   |> filter(fn: (r) => r._field == "Pac")
-  |> last()
+  |> ${end}()
   |> group()
-  |> sort(columns: ["_time"], desc: true)
+  |> sort(columns: ["_time"], desc: ${end === "last"})
   |> limit(n: 1)
   |> keep(columns: ["_time"])`;
+
+export const firstRecordQuery = (bucket: string, system: string) =>
+  outermostRecordQuery(bucket, system, "first");
+export const lastRecordQuery = (bucket: string, system: string) =>
+  outermostRecordQuery(bucket, system, "last");
+
+/** The storage engine counts per hour; `distinct` is much faster here than grouping by time. */
+export const recordedHoursQuery = (bucket: string, system: string) =>
+  `${from(bucket, "start: 0", MEASUREMENT_MIN, system)}
+  |> filter(fn: (r) => r._field == "Pac")
+  |> aggregateWindow(every: 1h, fn: count, createEmpty: false, timeSrc: "_start")
+  |> group()
+  |> distinct(column: "_time")
+  |> keep(columns: ["_value"])`;
 
 export const latestQuery = (bucket: string, system: string, since: DateTime) =>
   `${from(bucket, `start: ${utc(since)}`, MEASUREMENT_MIN, system)}

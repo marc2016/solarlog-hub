@@ -36,6 +36,10 @@ export type ConnectionTestResult = { ok: true; message: string } | { ok: false; 
 export interface Database {
   /** Time of the newest minute record of `system`, or null when there is none. */
   lastRecord(system: string): Promise<DateTime | null>;
+  /** Time of the oldest minute record of `system`, or null when there is none. */
+  firstRecord(system: string): Promise<DateTime | null>;
+  /** Starts of the UTC hours with a minute record of any inverter, each once, in any order. */
+  recordedHours(system: string): Promise<DateTime[]>;
   /** Stores points; writing the same point again must replace it. */
   write(points: PointData[]): Promise<void>;
   /** Newest minute values since `since`, one row per inverter. */

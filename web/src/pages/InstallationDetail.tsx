@@ -15,6 +15,7 @@ import { Chart, SERIES_VARS, type ChartSeries } from "../components/Chart.tsx";
 import { Notice } from "../components/Field.tsx";
 import { BackIcon, RefreshIcon } from "../components/Icons.tsx";
 import { ComparisonSection } from "../components/ComparisonSection.tsx";
+import { CoverageSection } from "../components/CoverageSection.tsx";
 import { RevenueSection } from "../components/RevenueSection.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import {
@@ -219,6 +220,7 @@ export function InstallationDetail() {
       <PowerSection id={id} dataVersion={dataVersion} />
       <YieldSection id={id} dataVersion={dataVersion} />
       {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}
+      <CoverageSection id={id} dataVersion={dataVersion} />
 
       {lv && lv.inverters.length > 0 && (
         <section className="card" aria-labelledby="inv-title">

@@ -42,6 +42,17 @@ const DATABASE_TYPES = [
   },
 ];
 
+const NO_COVERAGE = {
+  firstRecord: null,
+  lastRecord: null,
+  firstYield: null,
+  since: null,
+  total: { days: 0, recorded: 0, interrupted: 0, yieldOnly: 0, missing: 0 },
+  months: [],
+  gaps: [],
+  interruptions: [],
+};
+
 type Handler = (route: Route, body: unknown) => unknown | Promise<unknown>;
 
 export class FakeApi {
@@ -62,6 +73,7 @@ export class FakeApi {
   yieldData: Record<string, unknown> = {};
   revenue: Record<string, unknown> = {};
   comparison: Record<string, unknown> = {};
+  coverage: Record<string, unknown> = {};
   alerts: { alerts: Record<string, unknown>[]; deliveryErrors: Record<string, string> } = {
     alerts: [],
     deliveryErrors: {},
@@ -211,6 +223,8 @@ export class FakeApi {
         return this.yieldData[id] ?? { days: 30, total: [], series: [] };
       case "comparison":
         return { comparison: this.comparison[id] ?? null };
+      case "coverage":
+        return this.coverage[id] ?? NO_COVERAGE;
       case "revenue":
         return { revenue: this.revenue[id] ?? null };
       default:

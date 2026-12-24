@@ -69,6 +69,17 @@ export function registerLiveRoutes(
     }
   });
 
+  /** What is stored since when, and what is missing. */
+  app.get<Req>("/api/installations/:id/coverage", async (request, reply) => {
+    const ctx = context(request.params.id, reply);
+    if (!ctx) return reply;
+    try {
+      return await live.coverage(ctx.database, ctx.system);
+    } catch (err) {
+      return upstream(reply, err);
+    }
+  });
+
   /** Amounts from all stored daily yields; null until a feed-in tariff is entered. */
   app.get<Req>("/api/installations/:id/revenue", async (request, reply) => {
     const ctx = context(request.params.id, reply);

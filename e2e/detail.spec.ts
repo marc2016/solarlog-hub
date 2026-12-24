@@ -91,7 +91,7 @@ test("no data yet", async ({ page }) => {
   await api.install(page);
   await page.goto(`/installations/${inst.id}`);
   await expect(page.getByText("Noch keine Daten für diesen Tag")).toBeVisible();
-  await expect(page.getByText("Noch keine Daten", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tagesertrag" }).getByText("Noch keine Daten")).toBeVisible();
   await expect(page.locator(".chart canvas")).toHaveCount(0);
 });
 

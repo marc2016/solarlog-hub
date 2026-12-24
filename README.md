@@ -40,6 +40,9 @@ Ausrichtung auch mit dem erwarteten Ertrag. Dafür wird der Standort, auf etwa e
 [Open-Meteo](https://open-meteo.com/) (frei für private Nutzung) und [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/de/)
 gesendet. Ohne diese Angaben fragt der Hub dort nichts ab.
 
+Der **Datenbestand** zeigt, seit wann Daten gespeichert sind und welche Tage fehlen. Nächte zählen nicht als Lücke.
+Alle Anlagen im Vergleich stehen unter **Datenbestand** in der Übersicht.
+
 ![Anlagenseite mit Leistungskurve, Tageserträgen und Wechselrichtern](docs/ui-detail.png)
 
 **Einrichten:** FTP-Zugang und Datenbanken trägst du in der Oberfläche ein und testest sie dort.

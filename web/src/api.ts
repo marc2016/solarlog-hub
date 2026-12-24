@@ -159,6 +159,25 @@ export interface Revenue {
   payback: { cost: number; share: number; expectedOn: string | null } | null;
 }
 
+export interface DayCounts {
+  days: number;
+  recorded: number;
+  interrupted: number;
+  yieldOnly: number;
+  missing: number;
+}
+/** What is stored for an installation (see src/coverage.ts). */
+export interface Coverage {
+  firstRecord: string | null;
+  lastRecord: string | null;
+  firstYield: string | null;
+  since: string | null;
+  total: DayCounts;
+  months: ({ month: string } & DayCounts)[];
+  gaps: { from: string; to: string; days: number; kind: "missing" | "yieldOnly" }[];
+  interruptions: { from: string; to: string }[];
+}
+
 /** Values in kWh per kWp and day (see src/comparison.ts). */
 export interface Comparison {
   days: string[];

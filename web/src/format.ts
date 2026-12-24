@@ -37,12 +37,22 @@ export const formatMonth = (isoDate: string) =>
     new Date(`${isoDate}T00:00:00Z`),
   );
 
+/** Share of days with data; rounded down, so 100 % means that nothing is missing. */
+export const formatDayShare = (days: number, missing: number) =>
+  missing === 0 ? "100 %" : `${nf(1).format(Math.floor((1 - missing / days) * 1000) / 10)} %`;
+
+export const formatDays = (n: number) => (n === 1 ? "1 Tag" : `${nf(0).format(n)} Tage`);
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "–";
   return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(
     new Date(iso),
   );
 }
+
+/** The local day of an instant. */
+export const formatDayOf = (iso: string) =>
+  new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: zone }).format(new Date(iso));
 
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return "–";

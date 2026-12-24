@@ -236,6 +236,51 @@ describe("live-data API (stubbed InfluxDB)", () => {
     expect(none.json().error).toBe("Es ist keine Datenbank eingerichtet");
   });
 
+  test("coverage of the stored data", async () => {
+    const { db, config } = memoryConfig("Speicher");
+    const tags = { group: "g", inverter: "WR 01", system: "Dach" };
+    const minute = (time: string): PointData => ({
+      measurement: "solarlog_min",
+      tags,
+      time,
+      fields: { Pac: { type: "float", value: 1 } },
+    });
+    await db.write([
+      {
+        measurement: "solarlog_day",
+        tags,
+        time: "2023-10-23T22:00:00Z",
+        fields: { Eday: { type: "float", value: 9000 } },
+      },
+      minute("2023-10-25T10:05:00Z"),
+      minute("2023-10-27T10:05:00Z"),
+      minute("2023-10-28T10:05:00Z"),
+      { ...minute("2023-10-20T10:05:00Z"), tags: { ...tags, system: "Scheune" } },
+    ]);
+    await t.store.updateDatabase(t.store.databases[0]!.id, { enabled: false });
+    await t.store.createDatabase(config);
+    const url = `/api/installations/${id}/coverage`;
+    expect((await t.api({ url })).json()).toMatchObject({
+      firstRecord: "2023-10-25T10:05:00.000Z",
+      lastRecord: "2023-10-28T10:05:00.000Z",
+      firstYield: "2023-10-24",
+      since: "2023-10-24",
+      total: { days: 5, recorded: 3, yieldOnly: 1, missing: 1 },
+      gaps: [
+        { from: "2023-10-26", to: "2023-10-26", kind: "missing" },
+        { from: "2023-10-24", to: "2023-10-24", kind: "yieldOnly" },
+      ],
+    });
+    expect((await t.api({ url: "/api/installations/nope/coverage" })).statusCode).toBe(404);
+  });
+
+  test("coverage reports a failing database", async () => {
+    stub.handlers.set("/api/v2/query", (_r, res) => respondError(res, 500, "boom"));
+    const res = await t.api({ url: `/api/installations/${id}/coverage` });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toContain("boom");
+  });
+
   test("requires a session", async () => {
     expect((await t.app.inject({ url: `/api/installations/${id}/live` })).statusCode).toBe(401);
   });
@@ -295,6 +340,12 @@ describe.skipIf(!REAL)("live queries against a real InfluxDB 2", () => {
     const wr1 = power.series.find((s) => s.inverter === "WR 01")!;
     expect(wr1.points.length).toBeGreaterThanOrEqual(1);
     expect(wr1.points.flatMap(([, v]) => v).every((v) => v >= 1000 && v <= 3000)).toBe(true);
+
+    const reader = getDriver("influxdb2").open(influx.settings);
+    expect((await reader.firstRecord(system))!.toMillis()).toBe(t1.toMillis());
+    expect((await reader.lastRecord(system))!.toMillis()).toBe(t2.toMillis());
+    const hours = (await reader.recordedHours(system)).map((h) => h.toMillis()).sort((a, b) => a - b);
+    expect(hours).toEqual([...new Set([t1, t2].map((h) => h.toUTC().startOf("hour").toMillis()))]);
 
     const yieldData = await live.yield(influx, system, 7);
     expect(yieldData.total).toEqual([[now.minus({ days: 1 }).toISODate(), 50000]]);
