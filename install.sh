@@ -1147,7 +1147,7 @@ install_new () { # with-influxdb | existing-influxdb
     if [ "$1" = existing-influxdb ]; then
       say "Trage dort unter \"Datenbanken\" deine InfluxDB 2 ein und füge deine Anlagen hinzu."
     else
-      say "Melde dich an und füge deine Anlagen hinzu. Die InfluxDB ist schon eingetragen."
+      say "Melde dich als \"admin\" an und füge deine Anlagen hinzu. Die InfluxDB ist schon eingetragen."
     fi
   else
     error "Der Hub ist nicht gestartet. Ist der Port $port frei? Du kannst ihn in der .env als HTTP_PORT ändern."

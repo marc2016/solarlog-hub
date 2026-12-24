@@ -4,6 +4,7 @@ import { Field, Notice } from "../components/Field.tsx";
 import { Logo } from "../components/Icons.tsx";
 
 export function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -13,7 +14,7 @@ export function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await api("POST", "/api/login", { password });
+      await api("POST", "/api/login", { username, password });
       onLoggedIn();
     } catch (err) {
       if (err instanceof ApiError && err.status === 429)
@@ -21,7 +22,7 @@ export function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
       else
         setError(
           err instanceof ApiError && err.status === 401
-            ? "Falsches Passwort"
+            ? "Benutzername oder Passwort falsch"
             : String((err as Error).message),
         );
       setBusy(false);
@@ -35,18 +36,37 @@ export function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
           <Logo size={30} /> Solarlog Hub
         </div>
         {error && <Notice kind="error">{error}</Notice>}
-        <Field id="password" label="Admin-Passwort">
+        <Field
+          id="username"
+          label="Benutzername"
+          hint={
+            <>
+              Mit dem <code>ADMIN_PASSWORD</code> heißt der Benutzer „admin“.
+            </>
+          }
+        >
+          <input
+            id="username"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoFocus
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+          />
+        </Field>
+        <Field id="password" label="Passwort">
           <input
             id="password"
             type="password"
             autoComplete="current-password"
-            autoFocus
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
         </Field>
-        <button type="submit" className="btn btn-primary" disabled={busy || !password}>
+        <button type="submit" className="btn btn-primary" disabled={busy || !username.trim() || !password}>
           {busy ? "Anmelden …" : "Anmelden"}
         </button>
       </form>

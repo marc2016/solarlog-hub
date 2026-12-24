@@ -112,3 +112,5 @@ export function formatInterval(seconds: number): string {
   if (seconds % 60 === 0) return `${seconds / 60} Min.`;
   return `${seconds} s`;
 }
+
+export const ROLE_LABELS = { read: "Lesen", write: "Lesen und schreiben" } as const;

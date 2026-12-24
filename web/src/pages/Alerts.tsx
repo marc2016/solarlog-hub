@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useCanWrite } from "../account.ts";
 import {
   api,
   ApiError,
@@ -15,16 +16,18 @@ import { SecretInput, secretPayload, type SecretState } from "../components/Secr
 import { usePolling } from "../hooks.ts";
 
 export function Alerts() {
+  const canWrite = useCanWrite();
   const current = usePolling(() => api<AlertData>("GET", "/api/alerts"), 60_000);
   const [settings, setSettings] = useState<Notifications | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
+    if (!canWrite) return;
     api<Notifications>("GET", "/api/notifications")
       .then(setSettings)
       .catch((err: Error) => setError(err.message));
-  }, []);
+  }, [canWrite]);
 
   const failed = current.data?.deliveryErrors;
   return (

@@ -82,7 +82,7 @@ curl -fo .env https://raw.githubusercontent.com/marc2016/solarlog-hub/main/.env.
 docker compose up -d
 ```
 
-Öffne `http://<host>:8080`, melde dich mit `ADMIN_PASSWORD` an und klicke auf **Anlage hinzufügen**.
+Öffne `http://<host>:8080`, melde dich als `admin` mit dem `ADMIN_PASSWORD` an und klicke auf **Anlage hinzufügen**.
 Die InfluxDB ist schon eingetragen. Nach dem Speichern startet der erste Import sofort.
 
 ### Anlagen ohne FTP-Zugang
@@ -115,6 +115,18 @@ fremden Anlagen sind Warnungen anfangs aus. Aktuelle Warnungen zeigt die Glocke 
 
 <img src="docs/ui-alerts.png" width="600" alt="Seite Warnungen mit einem ausgefallenen Wechselrichter und den Empfängern">
 
+### Benutzer
+
+Unter **Benutzer** legst du weitere Zugänge mit eigenem Namen und Passwort an:
+
+| Rechte | Darf |
+|---|---|
+| Lesen | Alle Anlagen, Datenbanken und Warnungen ansehen, aber nichts ändern und keinen Import starten |
+| Lesen und schreiben | Alles, auch Benutzer verwalten |
+
+Der Benutzer `admin` ist immer da und hat das `ADMIN_PASSWORD`. Hat jemand sein Passwort vergessen, setzt ein
+Benutzer mit Schreibrechten ein neues.
+
 ### Weitere Compose-Beispiele
 
 | Datei | Wofür |
@@ -131,12 +143,12 @@ bleiben erhalten. Die Schritte von Hand und der Weg zurück stehen in [docs/migr
 
 ## Einstellungen
 
-Anlagen, Datenbanken und Empfänger von Warnungen stehen in `/data/config.json` und werden in der Oberfläche bearbeitet. Nur der
+Anlagen, Datenbanken und Empfänger von Warnungen stehen in `/data/config.json`, Benutzer in `/data/users.json`. Beides wird in der Oberfläche bearbeitet. Nur der
 Dienst selbst wird über Umgebungsvariablen eingestellt:
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `ADMIN_PASSWORD` | – | Passwort der Oberfläche. Ohne Passwort bleibt sie gesperrt, Importe laufen weiter. |
+| `ADMIN_PASSWORD` | – | Passwort des Benutzers `admin`. Ohne Passwort bleibt sie gesperrt, Importe laufen weiter. |
 | `TIMEZONE` | `Europe/Berlin` | Zeitzone der Solar-Log-Uhr |
 | `DATA_DIR` | `/data` | Ordner der Konfiguration, hier ein Volume einbinden |
 | `HTTP_PORT` | `8080` | Port der Oberfläche |
@@ -144,7 +156,7 @@ Dienst selbst wird über Umgebungsvariablen eingestellt:
 | `VERBOSE` | `false` | Ausführliches Protokoll |
 
 **Sicherheit:** `config.json` enthält FTP-Passwörter, Datenbank-Token und die Zugänge für E-Mail und Pushover im Klartext, lesbar nur für den
-Benutzer des Containers. Schütze das Volume und seine Sicherungen. Die Oberfläche spricht nur HTTP. Für
+Benutzer des Containers. `users.json` enthält Passwörter nur als Hash. Schütze das Volume und seine Sicherungen. Die Oberfläche spricht nur HTTP. Für
 den Zugriff von außerhalb des Heimnetzes gehört ein Reverse Proxy mit TLS davor.
 
 ## Datenbanken

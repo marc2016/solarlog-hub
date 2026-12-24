@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
-import { api, setUnauthorizedHandler } from "./api.ts";
+import { AccountProvider } from "./account.ts";
+import { api, setUnauthorizedHandler, type Account, type Session } from "./api.ts";
 import { AlertBell } from "./components/AlertBell.tsx";
+import { Notice } from "./components/Field.tsx";
 import { Logo } from "./components/Icons.tsx";
 import { QuickSearch } from "./components/QuickSearch.tsx";
-import { setTimeZone } from "./format.ts";
+import { ROLE_LABELS, setTimeZone } from "./format.ts";
 import { Alerts } from "./pages/Alerts.tsx";
 import { DatabaseForm } from "./pages/DatabaseForm.tsx";
 import { Data } from "./pages/Data.tsx";
@@ -13,17 +15,21 @@ import { InstallationDetail } from "./pages/InstallationDetail.tsx";
 import { InstallationForm } from "./pages/InstallationForm.tsx";
 import { Login } from "./pages/Login.tsx";
 import { Overview } from "./pages/Overview.tsx";
+import { UserForm } from "./pages/UserForm.tsx";
+import { Users } from "./pages/Users.tsx";
 
 type State = "loading" | "login" | "nopassword" | "ok";
 
 export function App() {
   const [state, setState] = useState<State>("loading");
+  const [account, setAccount] = useState<Account | null>(null);
   const navigate = useNavigate();
 
   const checkSession = useCallback(async () => {
     try {
-      const s = await api<{ authenticated: boolean; timezone: string }>("GET", "/api/session");
+      const s = await api<Session>("GET", "/api/session");
       setTimeZone(s.timezone);
+      setAccount(s.user);
       setState("ok");
     } catch (err) {
       setState((err as { status?: number }).status === 503 ? "nopassword" : "login");
@@ -59,10 +65,14 @@ export function App() {
         </div>
       </div>
     );
-  if (state === "login") return <Login onLoggedIn={() => void checkSession()} />;
+  if (state === "login" || !account) return <Login onLoggedIn={() => void checkSession()} />;
+
+  const canWrite = account.role === "write";
+  const writer = (page: ReactNode) =>
+    canWrite ? page : <Notice kind="warn">Dafür brauchst du Schreibrechte.</Notice>;
 
   return (
-    <>
+    <AccountProvider value={account}>
       <header className="topbar">
         <div className="topbar-inner">
           <NavLink to="/" className="brand">
@@ -74,10 +84,17 @@ export function App() {
             </NavLink>
             <NavLink to="/databases">Datenbanken</NavLink>
             <NavLink to="/alerts">Warnungen</NavLink>
+            {canWrite && <NavLink to="/users">Benutzer</NavLink>}
           </nav>
           <div className="topbar-actions">
             <QuickSearch />
             <AlertBell />
+            <span
+              className="account"
+              title={`Angemeldet als ${account.name}, Rechte: ${ROLE_LABELS[account.role]}`}
+            >
+              {account.name}
+            </span>
             <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
               Abmelden
             </button>
@@ -90,11 +107,14 @@ export function App() {
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/data" element={<Data />} />
           <Route path="/databases" element={<Databases />} />
-          <Route path="/databases/new" element={<DatabaseForm />} />
-          <Route path="/databases/:id/edit" element={<DatabaseForm />} />
-          <Route path="/installations/new" element={<InstallationForm />} />
+          <Route path="/databases/new" element={writer(<DatabaseForm />)} />
+          <Route path="/databases/:id/edit" element={writer(<DatabaseForm />)} />
+          <Route path="/installations/new" element={writer(<InstallationForm />)} />
           <Route path="/installations/:id" element={<InstallationDetail />} />
-          <Route path="/installations/:id/edit" element={<InstallationForm />} />
+          <Route path="/installations/:id/edit" element={writer(<InstallationForm />)} />
+          <Route path="/users" element={writer(<Users />)} />
+          <Route path="/users/new" element={writer(<UserForm onOwnChange={checkSession} />)} />
+          <Route path="/users/:id/edit" element={writer(<UserForm onOwnChange={checkSession} />)} />
           <Route
             path="*"
             element={
@@ -108,6 +128,6 @@ export function App() {
           />
         </Routes>
       </main>
-    </>
+    </AccountProvider>
   );
 }
