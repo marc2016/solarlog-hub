@@ -35,6 +35,7 @@ Vorhandene Daten und Einstellungen lassen sich übernehmen.
 ![Übersicht der Anlagen mit aktueller Leistung, Tagesertrag und kleinen Diagrammen](docs/ui-overview.png)
 
 **Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
+Darunter stehen alle Jahre und die Monate mehrerer Jahre nebeneinander. Zeiträume, in denen Tage fehlen, sind schraffiert.
 Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu. Mit der Anlagenleistung
 vergleicht sie den Ertrag je kWp mit deinen anderen und den beobachteten Anlagen. Mit dem Standort zeigt sie Bewölkung
 und Sonnenstrahlung unter der Leistungskurve. Kommen Neigung und Ausrichtung dazu, vergleicht sie auch mit dem erwarteten

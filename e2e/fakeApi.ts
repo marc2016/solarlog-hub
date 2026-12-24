@@ -73,6 +73,7 @@ export class FakeApi {
   live: Record<string, unknown> = {};
   power: Record<string, unknown> = {};
   yieldData: Record<string, unknown> = {};
+  history: Record<string, unknown> = {};
   revenue: Record<string, unknown> = {};
   comparison: Record<string, unknown> = {};
   coverage: Record<string, unknown> = {};
@@ -225,6 +226,8 @@ export class FakeApi {
         );
       case "yield":
         return this.yieldData[id] ?? { days: 30, total: [], series: [] };
+      case "history":
+        return this.history[id] ?? { years: [], months: [] };
       case "comparison":
         return { comparison: this.comparison[id] ?? null };
       case "coverage":

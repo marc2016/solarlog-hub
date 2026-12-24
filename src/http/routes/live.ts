@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ConfigStore } from "../../config/store.ts";
 import { compare } from "../../comparison.ts";
+import { yieldHistory } from "../../history.ts";
 import { liveDatabase, type LiveData } from "../../live.ts";
 import type { ReferenceData } from "../../reference.ts";
 import { computeRevenue } from "../../revenue.ts";
@@ -64,6 +65,18 @@ export function registerLiveRoutes(
     if (!ctx) return reply;
     try {
       return await live.yield(ctx.database, ctx.system, days);
+    } catch (err) {
+      return upstream(reply, err);
+    }
+  });
+
+  /** Yields per month and year, to compare them. */
+  app.get<Req>("/api/installations/:id/history", async (request, reply) => {
+    const ctx = context(request.params.id, reply);
+    if (!ctx) return reply;
+    try {
+      const yields = await live.allYields(ctx.database, ctx.system);
+      return yieldHistory(yields, live.dayBounds(undefined)!.date);
     } catch (err) {
       return upstream(reply, err);
     }

@@ -192,6 +192,19 @@ export interface DailyYield {
   series: Series[];
 }
 
+/** Yield of a month (yyyy-MM) or year (see src/history.ts). */
+export interface PeriodYield {
+  period: string;
+  energy: number;
+  days: number;
+  calendarDays: number;
+  state: "complete" | "partial" | "running";
+}
+export interface YieldHistory {
+  years: PeriodYield[];
+  months: PeriodYield[];
+}
+
 export interface Revenue {
   today: number;
   month: number;
