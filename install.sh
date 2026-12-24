@@ -185,6 +185,46 @@ influx_service () {
   if [ -n "$host" ]; then service_images | cut -d' ' -f1 | grep -xF -- "$host"; fi
 }
 
+# Address an exporter writes to, as http://host:port without credentials
+influx_url () {
+  env_of "$1" INFLUXDB_HOST | sed 's#^\([a-z]*://\)[^/@]*@#\1#; s#/*$##' | {
+    read -r url
+    [ -n "$url" ] || return 0
+    case $url in http://* | https://*) ;; *) url=http://$url ;; esac
+    port=$(env_of "$1" INFLUXDB_PORT)
+    case ${url#*://} in *:*) ;; *) url=$url:${port:-8086} ;; esac
+    echo "$url"
+  }
+}
+
+is_this_machine () { # HOST
+  case $1 in localhost | 127.* | host.docker.internal | "$(hostname)") return 0 ;; esac
+  { hostname -I || ip -o addr | awk '{ sub(/\/.*/, "", $4); print $4 }'; } 2>/dev/null | tr ' ' '\n' | grep -qxF -- "$1"
+}
+
+# Version of the InfluxDB at an address, or nothing when none answers
+influx_version_at () {
+  if command -v curl >/dev/null 2>&1; then curl -s -m 5 --noproxy "*" "$1/health"; else wget -qO- -T 5 -Y off "$1/health"; fi 2>/dev/null |
+    sed -n 's/.*"version": *"v\{0,1\}\([^"]*\)".*/\1/p'
+}
+
+influx_services () { service_images | sed -n 's/ [^ ]*influxdb[^ ]*$//p'; }
+
+# InfluxDB service of this file that publishes PORT on this machine
+influx_service_on_port () {
+  for name in $(influx_services); do
+    if service_block "$name" | grep -qE "^        published: \"?$1\"?\$"; then echo "$name"; return; fi
+  done
+}
+
+# Folders of named volumes that are missing, while a folder of that name lies here:
+# the setup was copied from another machine. Prints the old paths.
+moved_folders () {
+  printf '%s\n' "$CONFIG" | sed -n 's#^      device: \(/.*\)$#\1#p' | while IFS= read -r device; do
+    if [ ! -d "$device" ] && [ -d "$PWD/${device##*/}" ]; then printf '%s\n' "$device"; fi
+  done
+}
+
 # Where an InfluxDB service keeps its data, and whether something is there
 influx_storage () {
   mount=$(service_block "$1" | awk '
@@ -192,6 +232,15 @@ influx_storage () {
     /^        source: / { sub(/^        source: /, ""); source = $0 }
     /^        target: \/var\/lib\/influxdb/ { print type, source; exit }')
   source=${mount#* }
+  # A named volume can stand for a folder (driver_opts with a device).
+  device=
+  case $mount in volume*)
+    device=$(printf '%s\n' "$CONFIG" | awk -v key="  $source:" '
+      /^[^ ]/ { v = ($0 == "volumes:") }
+      v && /^  [^ ]/ { on = ($0 == key) }
+      v && on && /^      device: \// { sub(/^      device: /, ""); print }') ;;
+  esac
+  if [ -n "$device" ]; then mount="bind $device"; source=$device; fi
   case $mount in
     "") echo "kein Speicherort eingebunden, die Daten liegen nur im Container" ;;
     bind*)
@@ -355,7 +404,17 @@ show_detected () {
         fi
       done
       say "  Datenbank (Adresse / Organisation / Bucket):"
-      for name in $EXPORTERS; do influx_target "$name"; done | sort -u | sed 's/^/    - /' ;;
+      for name in $EXPORTERS; do influx_target "$name"; done | sort -u | sed 's/^/    - /'
+      for name in $EXPORTERS; do
+        if [ -z "$(influx_service "$name")" ]; then influx_url "$name"; fi
+      done | sort -u | while IFS= read -r url; do
+        [ -n "$url" ] || continue
+        host=${url#*://}; host=${host%:*}
+        where="anderer Rechner"
+        if is_this_machine "$host"; then where="dieser Rechner"; fi
+        version=$(influx_version_at "$url")
+        say "      $url: $where, $([ -n "$version" ] && echo "InfluxDB $version" || echo "antwortet nicht")"
+      done ;;
   esac
 
   docker ps -a --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Image}}|{{.Label "com.docker.compose.project.working_dir"}}' |
@@ -559,6 +618,16 @@ check_influx_version () { # SERVICE
   return 1
 }
 
+# An InfluxDB that is not running, has no data here and does not set itself up cannot work.
+influx_obstacle () { # SERVICE
+  [ "$(container_state "$1")" != "läuft" ] || return 0
+  storage=$(influx_storage "$1")
+  case $storage in *", vorhanden") return 0 ;; esac
+  if [ -z "$(env_of "$1" DOCKER_INFLUXDB_INIT_MODE)" ]; then
+    echo "Die Daten von $1 fehlen auf diesem Rechner: $storage. Laufen InfluxDB und Exporter bisher auf einem anderen Rechner, kopiere den Datenordner bei gestoppter InfluxDB hierher und passe den Pfad in $COMPOSE_NAME an."
+  fi
+}
+
 # The exporters stay in the compose file, but a profile keeps Compose from starting them.
 write_merge_override () { # PORT INFLUX_SERVICE
   first=$(printf '%s\n' "$usable" | head -n 1)
@@ -587,7 +656,7 @@ END
       printf '    network_mode: %s\n' "$mode"
     else
       echo "    networks:"
-      for name in $usable; do
+      for name in $usable $2; do
         service_block "$name" | awk '/^    [^ ]/ { on = ($0 == "    networks:") } on && /^      [^ ].*:/ { sub(/:.*/, ""); print $1 }'
       done | sort -u | sed 's/^/      - /'
     fi
@@ -608,17 +677,18 @@ END
 # therefore go through stdin. The format is the exporter's version 1, which every hub upgrades.
 # A config that a hub has already used is kept.
 # shellcheck disable=SC2016,SC2086 # JavaScript, and service names are words
-seed_config () { # JSON of docker compose config
+seed_config () { # JSON of docker compose config, address of InfluxDB if it changes
   printf '%s' "$1" | docker compose run --rm --no-deps -T solarlog-hub node -e '
     const fs = require("fs"), { randomUUID } = require("crypto");
     const path = "/data/config.json";
     if (fs.existsSync(path) && JSON.parse(fs.readFileSync(path, "utf8")).version !== 1) process.exit(0);
     const { services } = JSON.parse(fs.readFileSync(0, "utf8"));
     // Compose writes $ as $$ so that its output can be read again.
-    const envs = process.argv.slice(1).map((name) => (key) =>
+    const [address, ...names] = process.argv.slice(1);
+    const envs = names.map((name) => (key) =>
       String(services[name].environment?.[key] ?? "").replaceAll("$$", "$"));
     const [first] = envs;
-    let url = first("INFLUXDB_HOST").trim().replace(/\/+$/, "");
+    let url = (address || first("INFLUXDB_HOST")).trim().replace(/\/+$/, "");
     if (url && !/^https?:/i.test(url)) url = "http://" + url;
     if (url && !/:\d+$/.test(url)) url += ":" + (first("INFLUXDB_PORT") || "8086");
     const config = {
@@ -637,7 +707,74 @@ seed_config () { # JSON of docker compose config
       })),
     };
     fs.writeFileSync(path, JSON.stringify(config, null, 2), { mode: 0o600 });
-  ' $usable
+  ' "$2" $usable
+}
+
+# Decides which InfluxDB the hub uses. Sets influx to its service in this file, or empty when
+# it runs elsewhere, and new_url when the address differs from the exporters' one.
+choose_influx () {
+  influx=$(influx_service "$first")
+  url=$(influx_url "$first")
+  if [ -n "$influx" ] || [ -z "$url" ]; then return 0; fi
+  host=${url#*://}; port=${host##*:}; host=${host%:*}
+  if is_this_machine "$host"; then
+    influx=$(influx_service_on_port "$port")
+    if [ -n "$influx" ]; then return 0; fi
+  fi
+  version=$(influx_version_at "$url")
+  own=$(influx_services | head -n 1)
+  if [ -n "$own" ]; then
+    say "Die Exporter schreiben nach $url ($([ -n "$version" ] && echo "InfluxDB $version" || echo "antwortet nicht"))."
+    say "In dieser Compose-Datei steht außerdem der Dienst $own, Daten: $(influx_storage "$own")."
+    say "  1) $url weiter benutzen"
+    say "  2) $own auf diesem Rechner benutzen"
+    say "  0) Abbrechen"
+    ask "Welche InfluxDB soll der Hub benutzen?" 1
+    case $ANSWER in
+      1) ;;
+      2)
+        influx=$own; new_url=http://$own:8086
+        others=$(for name in $(service_images | cut -d' ' -f1); do
+          if ! printf '%s\n' "$EXPORTERS" | grep -qxF -- "$name" && [ "$(influx_url "$name")" = "$url" ]; then echo "$name"; fi
+        done | tr '\n' ' ')
+        if [ -n "$others" ]; then
+          say "Achtung: Diese Dienste schreiben weiter nach $url, bis du INFLUXDB_HOST bei ihnen änderst: $others"
+        fi
+        return 0 ;;
+      *) say "Nichts geändert."; return 1 ;;
+    esac
+  fi
+  case $version in
+    2.*) return 0 ;;
+    "") error "Unter $url antwortet keine InfluxDB. Starte sie zuerst. Nichts geändert." ;;
+    *) error "Unter $url läuft InfluxDB $version. Der Hub braucht InfluxDB 2. Nichts geändert." ;;
+  esac
+  return 1
+}
+
+adjust_folders () {
+  title "Pfade der kopierten Ordner anpassen"
+  moved=$(moved_folders)
+  say "Diese Ordner aus $COMPOSE_NAME gibt es hier nicht, gleichnamige liegen aber in diesem Ordner:"
+  printf '%s\n' "$moved" | while IFS= read -r device; do say "  $device -> $PWD/${device##*/}"; done
+  say "Eine InfluxDB muss beim Kopieren gestoppt gewesen sein, sonst können Daten fehlen."
+  confirm "Pfade in $COMPOSE_NAME ändern?" || return
+  backup_files pfade || { error "Sicherung fehlgeschlagen. Nichts geändert."; return; }
+  edits=$(mktemp) || return
+  printf '%s\n' "$moved" | while IFS= read -r device; do
+    old=$(printf '%s' "$device" | sed 's/[][\.*^$#]/\\&/g')
+    new=$(printf '%s' "$PWD/${device##*/}" | sed 's/[\&#]/\\&/g')
+    printf '%s\n' "s#^\\([[:space:]]*device:[[:space:]]*[\"']\\{0,1\\}\\)$old\\(/\\{0,1\\}[\"']\\{0,1\\}[[:space:]]*\\)\$#\\1$new\\2#"
+  done > "$edits"
+  sed -f "$edits" "$BACKUP/$COMPOSE_NAME" > "$COMPOSE_NAME"
+  rm -f "$edits"
+  CONFIG=$(compose config 2>/dev/null)
+  if [ -z "$CONFIG" ] || [ -n "$(moved_folders)" ]; then
+    cat "$BACKUP/$COMPOSE_NAME" > "$COMPOSE_NAME"
+    error "Die Pfade ließen sich nicht ändern. Der alte Stand ist wiederhergestellt."
+  else
+    ok "Pfade angepasst."
+  fi
 }
 
 merge_into_hub () {
@@ -650,7 +787,12 @@ merge_into_hub () {
   fi
   usable=$(usable_exporters)
   first=$(printf '%s\n' "$usable" | head -n 1)
-  influx=$(influx_service "$first")
+  new_url=
+  choose_influx || return
+  if [ -n "$influx" ]; then
+    reason=$(influx_obstacle "$influx")
+    if [ -n "$reason" ]; then say "Das geht noch nicht: $reason"; say "Nichts geändert."; return; fi
+  fi
   count=$(printf '%s\n' "$usable" | grep -c .)
   say "Das passiert:"
   say "  1. $OVERRIDE wird angelegt. $COMPOSE_NAME bleibt unverändert."
@@ -685,7 +827,7 @@ merge_into_hub () {
   write_merge_override "$port" "$influx"
   if [ -n "$password" ]; then dotenv_set ADMIN_PASSWORD "$password"; fi
   old_config=$CONFIG
-  if ! CONFIG=$(compose config) || ! service_images | grep -qxF "solarlog-hub $HUB_IMAGE" || ! seed_config "$json"; then
+  if ! CONFIG=$(compose config) || ! service_images | grep -qxF "solarlog-hub $HUB_IMAGE" || ! seed_config "$json" "$new_url"; then
     CONFIG=$old_config
     restore_files "$BACKUP"
     error "Die Einstellungen ließen sich nicht übernehmen. Der alte Stand ist wiederhergestellt."
@@ -858,6 +1000,7 @@ menu () {
       say "  In dieser Compose-Datei ist kein Solarlog Exporter. Starte das Skript in dessen Ordner,"
       say "  oder für eine neue Installation in einem leeren Ordner." ;;
   esac
+  if [ -n "$(moved_folders)" ]; then add folders "Pfade der hierher kopierten Ordner anpassen"; fi
   say "  0) Beenden"
   ask "Auswahl" 0
   case $ANSWER in
@@ -871,6 +1014,7 @@ menu () {
     new_existing) install_new existing-influxdb ;;
     switch) switch_to_hub ;;
     merge) merge_into_hub ;;
+    folders) adjust_folders ;;
     back) back_to_exporter ;;
     update) update_hub ;;
     logs) show_logs ;;

@@ -22,6 +22,11 @@ Skript alle durch einen Hub mit entsprechend vielen Anlagen. Die `docker-compose
 neue `docker-compose.override.yml` startet den Hub und schaltet die alten Exporter ab. Voraussetzung ist, dass alle in
 dieselbe Datenbank schreiben und jede Anlage einen eigenen `SOLAR_LOG_NAME` hat.
 
+**Umzug auf einen anderen Rechner:** Hast du den Ordner von einem anderen Rechner kopiert, zeigt das Skript, unter
+welcher Adresse die Exporter ihre InfluxDB suchen und ob dort eine antwortet. Beim Umstieg fragt es, ob der Hub diese
+weiter nutzen soll oder die aus der kopierten Compose-Datei. Stimmen die Pfade der Datenordner nicht mehr, bietet das
+Menü an, sie anzupassen. Stoppe die alte InfluxDB, bevor du ihren Datenordner kopierst, sonst können Daten fehlen.
+
 **`influxdb:latest`:** InfluxData hat angekündigt, unter `latest` InfluxDB 3 auszuliefern, das die Daten von
 Version 2 nicht lesen kann. Trage in deiner Compose-Datei besser `influxdb:2` ein. Das Skript prüft die Version vor
 dem Umstieg mehrerer Exporter.

@@ -22,6 +22,7 @@ finish () {
   for dir in "$WORK"/hubtest-*/; do
     cd "$dir" && docker compose --profile "*" down -v --remove-orphans >/dev/null 2>&1 || true
   done
+  docker rm -f hubtest-remote >/dev/null 2>&1 || true
   # InfluxDB leaves files of its own user in the bind mount.
   cd / && docker run --rm -v "$WORK:/work" --entrypoint sh influxdb:2 -c "rm -rf /work/*" >/dev/null 2>&1; rm -rf "$WORK"
   exit $code
@@ -221,6 +222,66 @@ shows "Die Exporter sind wieder gestartet."
 run_script 1 j "$PORT" 0
 shows "Solarlog Hub läuft mit 3 Anlagen."
 docker compose --profile exporter-alt down -v >/dev/null 2>&1
+
+echo "   InfluxDB data that is not on this machine"
+folder moved
+sed -e 's#"./influx:#"influxdata:#' -e '/DOCKER_INFLUXDB_INIT/d' -e '/DOCKER_INFLUXDB_INIT_MODE/d' \
+  -e 's/^    environment:$/    environment:\n      UNUSED: "1"/' ../hubtest-many/original.yml |
+  sed '/^  exporter-/,$ s/^      UNUSED: "1"$//' > docker-compose.yml
+printf 'volumes:\n  influxdata:\n    driver: local\n    driver_opts: { type: none, o: bind, device: /nowhere/influx }\n' >> docker-compose.yml
+cp docker-compose.yml original.yml
+run_script 1 0
+shows "Ordner /nowhere/influx, nicht vorhanden"; shows "Die Daten von influxdb fehlen auf diesem Rechner"
+[ ! -e docker-compose.override.yml ] || fail "changed although data is missing"
+
+echo "   setup copied to a new machine, exporters write to an address"
+folder copied
+mkdir data
+docker run -d --name hubtest-remote -e DOCKER_INFLUXDB_INIT_MODE=setup -e DOCKER_INFLUXDB_INIT_USERNAME=ci \
+  -e DOCKER_INFLUXDB_INIT_PASSWORD=ci-password -e DOCKER_INFLUXDB_INIT_ORG=ci -e DOCKER_INFLUXDB_INIT_BUCKET=solarlog \
+  -e DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=ci-token -v "$PWD/data:/var/lib/influxdb2" influxdb:2 >/dev/null
+remote=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hubtest-remote)
+cat > docker-compose.yml <<END
+services:
+  influxdb:
+    image: influxdb:latest
+    volumes: ["influxdata:/var/lib/influxdb2"]
+END
+for plant in Heggeweg Hemsack; do
+  printf '  exporter-%s:\n    image: %s\n    env_file: [%s.env]\n' "$plant" "$PYTHON_IMAGE" "$plant" >> docker-compose.yml
+  cat > $plant.env <<END
+SOLAR_LOG_NAME="$plant"
+VERBOSE=true # comment
+INFLUXDB_HOST="http://$remote"
+INFLUXDB_PORT=8086
+INFLUXDB_ORG=ci
+INFLUXDB_BUCKET=solarlog
+INFLUXDB_TOKEN="ci-token"
+FTP_HOST=192.0.2.1
+FTP_PASSWORD=ci-password
+FTP_DIRECTORY=./$plant/
+END
+done
+printf 'volumes:\n  influxdata:\n    driver_opts:\n      type: none\n      o: bind\n      device: /volume2/docker/data\n' >> docker-compose.yml
+i=0
+until curl -sf --noproxy "*" "http://$remote:8086/health" | grep -q pass; do i=$((i + 1)); [ $i -le 60 ] || fail "InfluxDB did not start"; sleep 1; done
+
+echo "   keep that database"
+run_script 1 1 j "$PORT" ci-password 2 j 0
+shows "http://$remote:8086: anderer Rechner, InfluxDB 2."; shows "Solarlog Hub läuft mit 2 Anlagen."
+shows "Der alte Stand ist wiederhergestellt."; no_secrets
+[ -z "$(docker compose ps -aq influxdb)" ] || fail "the unused InfluxDB was started"
+docker volume rm hubtest-copied_hub-data >/dev/null
+
+echo "   use the copied database"
+docker rm -f hubtest-remote >/dev/null
+run_script 1 1 1 2 2 j 1 2 j "$PORT" 0
+shows "Unter http://$remote:8086 antwortet keine InfluxDB."; shows "Die Daten von influxdb fehlen auf diesem Rechner"
+shows "/volume2/docker/data -> $PWD/data"; shows "Pfade angepasst."; shows "Solarlog Hub läuft mit 2 Anlagen."
+no_secrets
+login ci-password
+api GET /api/databases | grep -q '"url":"http://influxdb:8086"' || fail "hub does not use the copied database"
+docker compose down -v >/dev/null 2>&1
 
 echo "5. new installation"
 folder new
