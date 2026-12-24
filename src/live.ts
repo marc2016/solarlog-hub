@@ -118,8 +118,22 @@ export class LiveData {
 
   yield(database: DatabaseConfig, system: string, days: number): Promise<DailyYield> {
     const today = this.now().setZone(this.zone).startOf("day");
-    const start = today.minus({ days: days - 1 });
-    return this.query(database, `yield|${days}|${today.toISODate()}`, system, async (db) => {
+    return this.dailyYields(database, system, days, today.minus({ days: days - 1 }));
+  }
+
+  /** Every stored daily yield, summed over the inverters. */
+  async allYields(database: DatabaseConfig, system: string): Promise<[string, number][]> {
+    const start = DateTime.fromISO("2000-01-01", { zone: this.zone });
+    return (await this.dailyYields(database, system, 0, start)).total;
+  }
+
+  private dailyYields(
+    database: DatabaseConfig,
+    system: string,
+    days: number,
+    start: DateTime,
+  ): Promise<DailyYield> {
+    return this.query(database, `yield|${start.toISODate()}`, system, async (db) => {
       const series = groupSeries(await db.dailyYield(system, start), (t) =>
         t.setZone(this.zone).toISODate()!,
       );

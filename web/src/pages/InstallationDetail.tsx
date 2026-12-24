@@ -12,6 +12,8 @@ import {
 import { Chart, SERIES_VARS, type ChartSeries } from "../components/Chart.tsx";
 import { Notice } from "../components/Field.tsx";
 import { BackIcon, RefreshIcon } from "../components/Icons.tsx";
+import { ComparisonSection } from "../components/ComparisonSection.tsx";
+import { RevenueSection } from "../components/RevenueSection.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import {
   formatDate,
@@ -207,8 +209,10 @@ export function InstallationDetail() {
         </section>
       </div>
 
+      {inst.plant?.feedInTariff !== undefined && <RevenueSection id={id} dataVersion={dataVersion} />}
       <PowerSection id={id} dataVersion={dataVersion} />
       <YieldSection id={id} dataVersion={dataVersion} />
+      {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}
 
       {lv && lv.inverters.length > 0 && (
         <section className="card" aria-labelledby="inv-title">

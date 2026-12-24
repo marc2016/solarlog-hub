@@ -37,7 +37,22 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 
 export type PublicSource =
   | { type: "ftp"; host: string; port: number; username: string; directory: string; passwordSet: boolean }
-  | { type: "local"; directory: string };
+  | { type: "local"; directory: string }
+  | { type: "http"; url: string };
+
+/** Optional facts about a plant (see src/config/plant.ts). */
+export interface Plant {
+  peakPower?: number;
+  commissionedOn?: string;
+  feedInTariff?: number;
+  electricityPrice?: number;
+  selfConsumption?: number;
+  cost?: number;
+  latitude?: number;
+  longitude?: number;
+  tilt?: number;
+  azimuth?: number;
+}
 
 export interface Installation {
   id: string;
@@ -45,6 +60,9 @@ export interface Installation {
   enabled: boolean;
   intervalSeconds: number;
   source: PublicSource;
+  plant?: Plant;
+  /** Someone else's plant. */
+  observed?: true;
   warning?: string;
 }
 
@@ -127,6 +145,27 @@ export interface DailyYield {
   days: number;
   total: [string, number][];
   series: Series[];
+}
+
+export interface Revenue {
+  today: number;
+  month: number;
+  year: number;
+  total: number;
+  since: string | null;
+  incomplete: boolean;
+  estimated: boolean;
+  payback: { cost: number; share: number; expectedOn: string | null } | null;
+}
+
+/** Values in kWh per kWp and day (see src/comparison.ts). */
+export interface Comparison {
+  days: string[];
+  plants: { id: string; name: string; observed: boolean; values: (number | null)[] }[];
+  expected: (number | null)[] | null;
+  share: number | null;
+  normal: number | null;
+  errors: string[];
 }
 
 export type TestResult =

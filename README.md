@@ -27,11 +27,16 @@ Vorhandene Daten und Einstellungen lassen sich übernehmen.
 
 ## So sieht es aus
 
-**Übersicht:** alle Anlagen mit aktueller Leistung, Tagesertrag und Stand des Imports.
+**Übersicht:** alle Anlagen mit aktueller Leistung, Tagesertrag und Stand des Imports, fremde Anlagen getrennt von den eigenen.
 
 ![Übersicht mit zwei Anlagen, aktueller Leistung und Tagesertrag](docs/ui-overview.png)
 
 **Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
+Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu. Mit der Anlagenleistung
+vergleicht sie den Ertrag je kWp mit deinen anderen und den beobachteten Anlagen, mit Standort, Neigung und
+Ausrichtung auch mit dem erwarteten Ertrag. Dafür wird der Standort, auf etwa einen Kilometer gerundet, an
+[Open-Meteo](https://open-meteo.com/) (frei für private Nutzung) und [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/de/)
+gesendet. Ohne diese Angaben fragt der Hub dort nichts ab.
 
 ![Anlagenseite mit Leistungskurve, Tageserträgen und Wechselrichtern](docs/ui-detail.png)
 
@@ -57,6 +62,14 @@ docker compose up -d
 
 Öffne `http://<host>:8080`, melde dich mit `ADMIN_PASSWORD` an und klicke auf **Anlage hinzufügen**.
 Die InfluxDB ist schon eingetragen. Nach dem Speichern startet der erste Import sofort.
+
+### Anlagen ohne FTP-Zugang
+
+Wähle als Quelle **Webseite des Solar-Log** und trage die Adresse ein. Das klappt bei älteren Geräten und bei
+Anlagenseiten, die die Dateien des Solar-Log enthalten (`base_vars.js`, `min_day.js`, `days.js`). Ob das der Fall
+ist, zeigt **Verbindung testen**. Geräte ab Firmware 3 bieten nur eine JSON-Schnittstelle, die der Hub noch nicht
+liest. Mit **Fremde Anlage, nur zur Beobachtung** erscheint sie getrennt von deinen eigenen. Frag den Betreiber,
+bevor du seine Anlage regelmäßig abrufst.
 
 ### Weitere Compose-Beispiele
 

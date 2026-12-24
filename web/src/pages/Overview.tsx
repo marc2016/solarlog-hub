@@ -43,6 +43,7 @@ async function loadOverview(): Promise<OverviewData> {
 
 export function sourceLabel(inst: Installation): string {
   const s = inst.source;
+  if (s.type === "http") return `Web: ${s.url}`;
   if (s.type === "local") return `Lokal: ${s.directory}`;
   return `FTP: ${s.username ? `${s.username}@` : ""}${s.host}${s.port !== 21 ? `:${s.port}` : ""}${s.directory}`;
 }
@@ -54,6 +55,21 @@ export function Overview() {
   if (!data) return <Notice kind="error">Übersicht konnte nicht geladen werden: {error}</Notice>;
 
   const databaseOk = data.databases.some((d) => d.enabled);
+  const own = data.installations.filter((i) => !i.observed);
+  const observed = data.installations.filter((i) => i.observed);
+  const cards = (installations: Installation[]) => (
+    <div className="grid-cards">
+      {installations.map((inst) => (
+        <InstallationCard
+          key={inst.id}
+          inst={inst}
+          status={data.status[inst.id]}
+          live={data.live[inst.id]}
+          databaseOk={databaseOk}
+        />
+      ))}
+    </div>
+  );
   const firstRun = !databaseOk || data.installations.length === 0;
 
   return (
@@ -87,24 +103,20 @@ export function Overview() {
             <li className={data.installations.length > 0 ? "done" : undefined}>
               <div>
                 <Link to="/installations/new">Anlage hinzufügen</Link>
-                <div className="muted">FTP-Zugang des Solar-Log eintragen und die Verbindung testen.</div>
+                <div className="muted">Zugang zum Solar-Log eintragen und die Verbindung testen.</div>
               </div>
             </li>
           </ol>
         </section>
       )}
 
-      <div className="grid-cards">
-        {data.installations.map((inst) => (
-          <InstallationCard
-            key={inst.id}
-            inst={inst}
-            status={data.status[inst.id]}
-            live={data.live[inst.id]}
-            databaseOk={databaseOk}
-          />
-        ))}
-      </div>
+      {own.length > 0 && cards(own)}
+      {observed.length > 0 && (
+        <section className="stack" aria-labelledby="observed-title">
+          <h2 id="observed-title">Beobachtete Anlagen</h2>
+          {cards(observed)}
+        </section>
+      )}
     </div>
   );
 }

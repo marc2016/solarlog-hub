@@ -12,6 +12,7 @@ import { runImport } from "./import/runImport.ts";
 import { Scheduler } from "./import/scheduler.ts";
 import { LiveData } from "./live.ts";
 import type { Logger } from "./log.ts";
+import { ReferenceData } from "./reference.ts";
 
 export const DEFAULT_WEB_DIR = fileURLToPath(new URL("../web/dist", import.meta.url));
 
@@ -59,7 +60,7 @@ export async function startServer(
         registerInstallationRoutes(a, { store });
         registerDatabaseRoutes(a, { store });
         registerStatusRoutes(a, scheduler);
-        registerLiveRoutes(a, store, live);
+        registerLiveRoutes(a, store, live, new ReferenceData(env.timezone));
       },
     },
     state,

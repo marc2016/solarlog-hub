@@ -57,6 +57,31 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
     }),
     series: [],
   };
+  const kwh = today / 1000;
+  inst.plant = { feedInTariff: 8.11, cost: 14_900, commissionedOn: "2021-04-12", peakPower: 9.8 };
+  const wave = (i: number, phase: number) => 0.72 + 0.28 * Math.sin(i * 1.7 + phase) * Math.cos(i * 0.6);
+  const values = (factor: number, phase = 0) => Array.from({ length: 30 }, (_, i) => factor * wave(i, phase));
+  api.comparison[inst.id] = {
+    days: Array.from({ length: 30 }, (_, i) => iso(NOW.getTime() - (30 - i) * 24 * 60 * MINUTE).slice(0, 10)),
+    plants: [
+      { id: inst.id, name, observed: false, values: values(6.6) },
+      { id: "x", name: "Nachbar", observed: true, values: values(6.1, 0.25) },
+    ],
+    expected: values(6.9, 0.1),
+    share: 0.96,
+    normal: 4.87,
+    errors: [],
+  };
+  api.revenue[inst.id] = {
+    today: kwh * 0.0811,
+    month: kwh * 1.7 * 20 * 0.0811,
+    year: kwh * 1.2 * 165 * 0.0811,
+    total: 47_300 * 0.0811,
+    since: "2021-04-12",
+    incomplete: false,
+    estimated: false,
+    payback: { cost: 14_900, share: (47_300 * 0.0811) / 14_900, expectedOn: "2041-05-20" },
+  };
   Object.assign(api.status[inst.id] as object, {
     lastSuccessAt: iso(NOW.getTime()),
     nextRunAt: iso(NOW.getTime() + 10 * MINUTE),
@@ -85,6 +110,9 @@ async function setup(page: Page) {
     { group: "West", peak: 3900 },
   ]);
   addPlant(api, "Scheune", "192.168.1.11", [{ group: "Süd", peak: 14_500 }]);
+  const neighbour = addPlant(api, "Nachbar", "", [{ group: "Ost", peak: 6800 }]);
+  neighbour.observed = true;
+  neighbour.source = { type: "http", url: "http://pv.example/" };
   await page.clock.setFixedTime(CLOCK);
   await api.install(page);
   return roof;
@@ -95,8 +123,8 @@ const file = (name: string) => `docs/ui-${name}.png`;
 test("overview", async ({ page }) => {
   await setup(page);
   await page.goto("/");
-  await page.getByText("Scheune").waitFor();
-  await page.screenshot({ path: file("overview"), clip: { x: 0, y: 0, width: 1200, height: 460 } });
+  await page.getByText("Nachbar", { exact: true }).waitFor();
+  await page.screenshot({ path: file("overview"), clip: { x: 0, y: 0, width: 1200, height: 750 } });
 });
 
 test("installation", async ({ page }) => {

@@ -1,7 +1,16 @@
+/** Local days (yyyy-MM-dd), both included. */
+export interface DayRange {
+  from: string;
+  to: string;
+}
+
 /** Where an installation's Solar-Log export files are read from. */
 export interface Source {
-  /** File names (no directory) in the export directory. */
-  list(): Promise<string[]>;
+  /**
+   * File names (no directory) in the export directory. A source without a directory listing
+   * looks for minute files only within `range`.
+   */
+  list(range?: DayRange): Promise<string[]>;
   /** Reads one file as ISO-8859-1 text. Rejects with SourceFileError if it cannot be read. */
   read(name: string): Promise<string>;
   close(): Promise<void>;

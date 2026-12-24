@@ -1,5 +1,9 @@
 import { findDriver } from "../database/registry.ts";
 import type { DatabaseDriver, DatabaseSettings } from "../database/types.ts";
+import { buildPlant, type Plant } from "./plant.ts";
+import { isObject, type FieldErrors } from "./validation.ts";
+
+export { isObject, type FieldErrors };
 
 /**
  * Stored configuration: installations and databases, with validation that
@@ -17,7 +21,13 @@ export interface LocalSourceConfig {
   type: "local";
   directory: string;
 }
-export type SourceConfig = FtpSourceConfig | LocalSourceConfig;
+/** A Solar-Log web page, for plants without FTP access. */
+export interface HttpSourceConfig {
+  type: "http";
+  /** Address of the folder with base_vars.js, ends with a slash. */
+  url: string;
+}
+export type SourceConfig = FtpSourceConfig | LocalSourceConfig | HttpSourceConfig;
 
 export interface Installation {
   id: string;
@@ -25,6 +35,9 @@ export interface Installation {
   enabled: boolean;
   intervalSeconds: number;
   source: SourceConfig;
+  plant?: Plant;
+  /** Someone else's plant, shown apart from the own ones. Only stored when true. */
+  observed?: true;
 }
 
 /** One place the data is written to. `settings` holds the fields its driver describes. */
@@ -36,7 +49,7 @@ export interface DatabaseConfig {
   settings: DatabaseSettings;
 }
 
-export const CONFIG_VERSION = 2;
+export const CONFIG_VERSION = 5;
 
 export interface StoredConfig {
   version: typeof CONFIG_VERSION;
@@ -50,8 +63,6 @@ export const MIN_INTERVAL = 60;
 export const MAX_INTERVAL = 86_400;
 export const MAX_NAME_LENGTH = 64;
 
-export type FieldErrors = Record<string, string>;
-
 export class ValidationError extends Error {
   override name = "ValidationError";
   constructor(readonly fields: FieldErrors) {
@@ -63,8 +74,6 @@ export class ValidationError extends Error {
   }
 }
 
-export const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
 function buildName(
@@ -82,10 +91,16 @@ function buildName(
   return name;
 }
 
-function buildEnabled(input: unknown, existing: boolean | undefined, errors: FieldErrors): boolean {
-  if (input === undefined) return existing ?? true;
+function buildFlag(
+  key: string,
+  input: unknown,
+  existing: boolean | undefined,
+  fallback: boolean,
+  errors: FieldErrors,
+): boolean {
+  if (input === undefined) return existing ?? fallback;
   if (typeof input !== "boolean") {
-    errors.enabled = "Muss ja oder nein sein";
+    errors[key] = "Muss ja oder nein sein";
     return false;
   }
   return input;
@@ -97,6 +112,9 @@ export interface InstallationInput {
   enabled?: unknown;
   intervalSeconds?: unknown;
   source?: unknown;
+  /** Left out = keep, otherwise replaces all plant facts. */
+  plant?: unknown;
+  observed?: unknown;
 }
 
 /**
@@ -114,7 +132,7 @@ export function buildInstallation(
   if (!isObject(input)) errors._ = "Ungültige Daten";
 
   const name = buildName(data.name, existing?.name, others, errors);
-  const enabled = buildEnabled(data.enabled, existing?.enabled, errors);
+  const enabled = buildFlag("enabled", data.enabled, existing?.enabled, true, errors);
 
   // interval
   let intervalSeconds = existing?.intervalSeconds ?? DEFAULT_INTERVAL;
@@ -126,9 +144,19 @@ export function buildInstallation(
   }
 
   const source = buildSource(data.source, existing?.source, errors);
+  const observed = buildFlag("observed", data.observed, existing?.observed, false, errors);
+  const plant = buildPlant(data.plant, existing?.plant, errors);
 
   if (Object.keys(errors).length > 0) throw new ValidationError(errors);
-  return { id, name, enabled, intervalSeconds, source: source! };
+  return {
+    id,
+    name,
+    enabled,
+    intervalSeconds,
+    source: source!,
+    ...(plant && { plant }),
+    ...(observed && { observed }),
+  };
 }
 
 function buildSource(
@@ -154,7 +182,7 @@ function buildSource(
   };
 
   if (type === "local") {
-    const directory = pick("directory", existing?.directory).trim();
+    const directory = pick("directory", existing?.type === "http" ? "" : existing?.directory).trim();
     if (!directory) errors["source.directory"] = "Verzeichnis ist erforderlich";
     return { type: "local", directory };
   }
@@ -176,7 +204,11 @@ function buildSource(
     const directory = pick("directory", prevFtp?.directory ?? "/").trim() || "/";
     return { type: "ftp", host, port, username, password, directory };
   }
-  errors["source.type"] = "Quelle muss ftp oder local sein";
+  if (type === "http") {
+    const url = pick("url", existing?.type === "http" ? existing.url : undefined).trim();
+    return { type: "http", url: folderUrl(url, (message) => (errors["source.url"] = message)) };
+  }
+  errors["source.type"] = "Quelle muss ftp, http oder local sein";
   return undefined;
 }
 
@@ -200,7 +232,7 @@ export function buildDatabase(
   else if (existing && existing.type !== type) errors.type = "Der Typ lässt sich nicht ändern";
 
   const name = buildName(data.name, existing?.name, others, errors);
-  const enabled = buildEnabled(data.enabled, existing?.enabled, errors);
+  const enabled = buildFlag("enabled", data.enabled, existing?.enabled, true, errors);
   const settings = driver ? buildSettings(driver, data.settings, existing?.settings, errors) : {};
 
   if (Object.keys(errors).length > 0) throw new ValidationError(errors);
@@ -240,6 +272,21 @@ export function isHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The folder of a page address: "http://host/solar/index.html?x=1" -> "http://host/solar/". */
+function folderUrl(value: string, error: (message: string) => void): string {
+  if (!value) error("Adresse ist erforderlich");
+  else if (!isHttpUrl(value)) error("Adresse muss mit http:// oder https:// beginnen");
+  else {
+    const url = new URL(value);
+    // They would show up in the UI, in logs and in messages.
+    if (url.username || url.password) error("Adresse ohne Benutzer und Passwort angeben");
+    const last = url.pathname.split("/").at(-1)!;
+    const path = last.includes(".") ? url.pathname.slice(0, -last.length) : url.pathname;
+    return url.origin + (path.endsWith("/") ? path : `${path}/`);
+  }
+  return value;
 }
 
 /** Validates the entries of a stored list with `build`; throws with the position of the first bad one. */

@@ -5,7 +5,8 @@ import type { DatabaseConfig, Installation } from "./schema.ts";
 export type PublicInstallation = Omit<Installation, "source"> & {
   source:
     | { type: "ftp"; host: string; port: number; username: string; directory: string; passwordSet: boolean }
-    | { type: "local"; directory: string };
+    | { type: "local"; directory: string }
+    | { type: "http"; url: string };
 };
 
 /** Database as returned by the API: secrets only as the keys that are set. */
