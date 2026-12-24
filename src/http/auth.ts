@@ -1,5 +1,13 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { ADMIN, ADMIN_NAME, sameName, type Account, type UserStore } from "../users.ts";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** Who is logged in; set for every /api route except the login. */
+    account: Account | null;
+  }
+}
 
 export const SESSION_COOKIE = "sid";
 export const SESSION_MAX_AGE_S = 7 * 24 * 3600;
@@ -8,13 +16,26 @@ export const FAILED_LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 const digest = (s: string) => createHash("sha256").update(s, "utf8").digest();
 
-/** Single admin password, in-memory sessions and login throttling (specs/admin-auth). */
+interface Session {
+  userId: string;
+  expires: number;
+}
+interface Attempt {
+  name: string;
+  at: number;
+}
+
+/** Login of `admin` and the stored users, in-memory sessions and login throttling (specs/admin-auth). */
 export class Auth {
-  private readonly sessions = new Map<string, number>();
-  private readonly failures = new Map<string, { count: number; since: number }>();
+  private readonly sessions = new Map<string, Session>();
+  /** Failed and still running logins per client address. */
+  private readonly attempts = new Map<string, Attempt[]>();
   private readonly passwordDigest: Buffer | null;
 
-  constructor(adminPassword: string | undefined) {
+  constructor(
+    adminPassword: string | undefined,
+    private readonly users?: UserStore,
+  ) {
     this.passwordDigest = adminPassword ? digest(adminPassword) : null;
   }
 
@@ -22,50 +43,60 @@ export class Auth {
     return this.passwordDigest !== null;
   }
 
-  checkPassword(candidate: string): boolean {
-    if (!this.passwordDigest) return false;
-    return timingSafeEqual(digest(candidate), this.passwordDigest);
+  /** The account when the password is right. */
+  async authenticate(name: string, password: string): Promise<Account | undefined> {
+    if (!this.passwordDigest) return undefined;
+    if (sameName(name, ADMIN_NAME))
+      return timingSafeEqual(digest(password), this.passwordDigest) ? ADMIN : undefined;
+    return this.users?.authenticate(name, password);
+  }
+
+  private recentAttempts(ip: string, now: number): Attempt[] {
+    const recent = (this.attempts.get(ip) ?? []).filter((a) => now - a.at < FAILED_LOGIN_WINDOW_MS);
+    if (recent.length > 0) this.attempts.set(ip, recent);
+    else this.attempts.delete(ip);
+    return recent;
   }
 
   isThrottled(ip: string, now = Date.now()): boolean {
-    const f = this.failures.get(ip);
-    if (!f) return false;
-    if (now - f.since >= FAILED_LOGIN_WINDOW_MS) {
-      this.failures.delete(ip);
-      return false;
-    }
-    return f.count >= MAX_FAILED_LOGINS;
+    return this.recentAttempts(ip, now).length >= MAX_FAILED_LOGINS;
   }
 
-  recordFailure(ip: string, now = Date.now()): void {
-    const f = this.failures.get(ip);
-    if (!f || now - f.since >= FAILED_LOGIN_WINDOW_MS) this.failures.set(ip, { count: 1, since: now });
-    else f.count++;
+  /** Counts as a failure until `clearAttempts`, so that parallel attempts are limited too. */
+  recordAttempt(ip: string, name: string, now = Date.now()): void {
+    this.attempts.set(ip, [...this.recentAttempts(ip, now), { name, at: now }]);
   }
 
-  clearFailures(ip: string): void {
-    this.failures.delete(ip);
+  /** After a successful login. Failures of other users stay: they may be guesses. */
+  clearAttempts(ip: string, name: string): void {
+    const others = (this.attempts.get(ip) ?? []).filter((a) => !sameName(a.name, name));
+    if (others.length > 0) this.attempts.set(ip, others);
+    else this.attempts.delete(ip);
   }
 
-  createSession(now = Date.now()): string {
+  createSession(userId: string, now = Date.now()): string {
     const id = randomBytes(32).toString("base64url");
-    this.sessions.set(id, now + SESSION_MAX_AGE_S * 1000);
+    this.sessions.set(id, { userId, expires: now + SESSION_MAX_AGE_S * 1000 });
     return id;
   }
 
-  isValid(id: string | undefined, now = Date.now()): boolean {
-    if (!id) return false;
-    const expires = this.sessions.get(id);
-    if (expires === undefined) return false;
-    if (expires <= now) {
-      this.sessions.delete(id);
-      return false;
+  /** Looked up on every request, so a changed role or a deleted user takes effect at once. */
+  accountOf(id: string | undefined, now = Date.now()): Account | undefined {
+    const session = id ? this.sessions.get(id) : undefined;
+    if (!session) return undefined;
+    if (session.expires <= now) {
+      this.sessions.delete(id!);
+      return undefined;
     }
-    return true;
+    return session.userId === ADMIN.id ? ADMIN : this.users?.get(session.userId);
   }
 
   endSession(id: string | undefined): void {
     if (id) this.sessions.delete(id);
+  }
+
+  endSessionsOf(userId: string, except?: string): void {
+    for (const [id, s] of this.sessions) if (s.userId === userId && id !== except) this.sessions.delete(id);
   }
 }
 
@@ -82,6 +113,15 @@ export function sameOrigin(request: FastifyRequest): boolean {
   }
 }
 
+const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
+
+/** Readers may read everything but the users, and log out. */
+function mayRequest(account: Account, method: string, route: string): boolean {
+  if (account.role === "write") return true;
+  if (route === "/api/logout") return true;
+  return (method === "GET" || method === "HEAD") && !isUnder(route, "/api/users");
+}
+
 const NO_PASSWORD_HTML = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solarlog Hub</title>
 <style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;line-height:1.5;color:#1f2937}code{background:#f3f4f6;padding:.1rem .3rem;border-radius:.25rem}</style></head>
 <body><h1>Admin-Passwort fehlt</h1><p>Die Oberfläche ist gesperrt, weil die Umgebungsvariable <code>ADMIN_PASSWORD</code> nicht gesetzt ist.</p>
@@ -89,10 +129,12 @@ const NO_PASSWORD_HTML = `<!doctype html><html lang="de"><head><meta charset="ut
 
 /** Registers the auth hooks and /api/login, /api/logout, /api/session. */
 export function registerAuth(app: FastifyInstance, auth: Auth, timezone = "Europe/Berlin"): void {
+  app.decorateRequest("account", null);
   app.addHook("onRequest", async (request, reply) => {
-    const path = request.url.split("?")[0]!;
+    // The matched route counts, not the raw path: the router also accepts "/%61pi/…".
+    const path = request.routeOptions.url ?? request.url.split("?")[0]!;
     if (path === "/health") return;
-    const isApi = path === "/api" || path.startsWith("/api/");
+    const isApi = isUnder(path, "/api");
 
     if (!auth.enabled) {
       if (isApi) return reply.code(503).send({ error: "ADMIN_PASSWORD ist nicht gesetzt" });
@@ -104,26 +146,33 @@ export function registerAuth(app: FastifyInstance, auth: Auth, timezone = "Europ
       return reply.code(403).send({ error: "Anfrage von fremder Herkunft abgelehnt" });
     }
     if (path === "/api/login" && request.method === "POST") return;
-    if (!auth.isValid(request.cookies[SESSION_COOKIE])) {
-      return reply.code(401).send({ error: "Nicht angemeldet" });
-    }
+    const account = auth.accountOf(request.cookies[SESSION_COOKIE]);
+    if (!account) return reply.code(401).send({ error: "Nicht angemeldet" });
+    if (!mayRequest(account, request.method, path))
+      return reply.code(403).send({ error: "Dafür brauchst du Schreibrechte" });
+    request.account = account;
   });
 
   app.post(
     "/api/login",
-    async (request: FastifyRequest<{ Body: { password?: unknown } }>, reply: FastifyReply) => {
+    async (
+      request: FastifyRequest<{ Body: { username?: unknown; password?: unknown } }>,
+      reply: FastifyReply,
+    ) => {
       const ip = request.ip;
       if (auth.isThrottled(ip)) {
         return reply.code(429).send({ error: "Zu viele Fehlversuche. Bitte später erneut versuchen." });
       }
-      const password = typeof request.body?.password === "string" ? request.body.password : "";
-      if (!auth.checkPassword(password)) {
-        auth.recordFailure(ip);
+      const { username = ADMIN_NAME, password } = request.body ?? {}; // scripts may send only the password
+      const name = typeof username === "string" ? username : "";
+      auth.recordAttempt(ip, name);
+      const account = await auth.authenticate(name, typeof password === "string" ? password : "");
+      if (!account) {
         request.log.warn({ ip }, "Failed login");
-        return reply.code(401).send({ error: "Falsches Passwort" });
+        return reply.code(401).send({ error: "Benutzername oder Passwort falsch" });
       }
-      auth.clearFailures(ip);
-      reply.setCookie(SESSION_COOKIE, auth.createSession(), {
+      auth.clearAttempts(ip, name);
+      reply.setCookie(SESSION_COOKIE, auth.createSession(account.id), {
         httpOnly: true,
         sameSite: "strict",
         path: "/",
@@ -140,5 +189,9 @@ export function registerAuth(app: FastifyInstance, auth: Auth, timezone = "Europ
     return reply.code(204).send();
   });
 
-  app.get("/api/session", async () => ({ authenticated: true, timezone }));
+  app.get("/api/session", async (request) => ({
+    authenticated: true,
+    timezone,
+    user: { name: request.account!.name, role: request.account!.role },
+  }));
 }

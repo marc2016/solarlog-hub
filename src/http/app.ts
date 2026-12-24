@@ -4,11 +4,15 @@ import fastifyCookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import type { Logger } from "../log.ts";
+import type { UserStore } from "../users.ts";
 import { Auth, registerAuth } from "./auth.ts";
+import { registerUserRoutes } from "./routes/users.ts";
 
 export interface AppOptions {
   logger: Logger;
   adminPassword: string | undefined;
+  /** Users besides `admin`. */
+  users?: UserStore;
   trustProxy?: boolean;
   /** TIMEZONE, reported to the UI so it shows times like the importer reads them. */
   timezone?: string;
@@ -51,7 +55,9 @@ export async function buildApp(
     return { status: "ok" };
   });
 
-  registerAuth(app, new Auth(opts.adminPassword), opts.timezone);
+  const auth = new Auth(opts.adminPassword, opts.users);
+  registerAuth(app, auth, opts.timezone);
+  if (opts.users) registerUserRoutes(app, opts.users, auth);
   if (opts.routes) await opts.routes(app);
 
   const webDir = opts.webDir;

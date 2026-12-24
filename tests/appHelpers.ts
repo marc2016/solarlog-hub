@@ -10,6 +10,7 @@ import { registerStatusRoutes } from "../src/http/routes/status.ts";
 import type { ImportResult } from "../src/import/runImport.ts";
 import { Scheduler, type RunImport } from "../src/import/scheduler.ts";
 import { createLogger } from "../src/log.ts";
+import { UserStore } from "../src/users.ts";
 
 export const silentLogger = createLogger(false, { write: () => true } as never);
 
@@ -28,6 +29,7 @@ export const influxInput = (url: string, extra: Record<string, string> = {}) => 
 export interface TestApp {
   app: FastifyInstance;
   store: ConfigStore;
+  dataDir: string;
   scheduler: Scheduler;
   /** inject with session cookie and same-origin headers */
   api: (opts: InjectOptions) => Promise<LightMyRequestResponse>;
@@ -38,12 +40,15 @@ export async function startTestApp(
   runImport: RunImport,
   extraRoutes?: (app: FastifyInstance, store: ConfigStore) => void,
 ): Promise<TestApp> {
-  const store = await ConfigStore.create(mkdtempSync(join(tmpdir(), "sl-app-")));
+  const dataDir = mkdtempSync(join(tmpdir(), "sl-app-"));
+  const store = await ConfigStore.create(dataDir);
   const scheduler = new Scheduler(store, runImport, silentLogger);
   scheduler.start();
+  const users = await UserStore.open(dataDir);
   const app = await buildApp({
     logger: silentLogger,
     adminPassword: "pw",
+    users,
     routes: (a) => {
       registerInstallationRoutes(a, { store, testTimeoutMs: 3000 });
       registerDatabaseRoutes(a, { store, testTimeoutMs: 3000 });
@@ -59,6 +64,7 @@ export async function startTestApp(
   return {
     app,
     store,
+    dataDir,
     scheduler,
     api,
     close: async () => {

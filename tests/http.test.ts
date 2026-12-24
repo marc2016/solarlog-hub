@@ -87,6 +87,7 @@ describe("admin auth", () => {
     expect((await b.inject({ url: "/api/session", headers: { cookie: cookieOf(res) } })).json()).toEqual({
       authenticated: true,
       timezone: "Europe/Berlin",
+      user: { name: "admin", role: "write" },
     });
   });
 
@@ -116,7 +117,7 @@ describe("admin auth", () => {
 
   test("throttle window expires", () => {
     const auth = new Auth("pw");
-    for (let i = 0; i < 5; i++) auth.recordFailure("1.2.3.4", 1000);
+    for (let i = 0; i < 5; i++) auth.recordAttempt("1.2.3.4", "admin", 1000);
     expect(auth.isThrottled("1.2.3.4", 1000)).toBe(true);
     expect(auth.isThrottled("5.6.7.8", 1000)).toBe(false);
     expect(auth.isThrottled("1.2.3.4", 1000 + FAILED_LOGIN_WINDOW_MS)).toBe(false);
@@ -128,6 +129,8 @@ describe("admin auth", () => {
     expect(
       (await a.inject({ url: "/api/installations", headers: { cookie: "sid=forged" } })).statusCode,
     ).toBe(401);
+    // The router decodes the path, so an encoded one must not slip through.
+    expect((await a.inject("/%61pi/installations")).statusCode).toBe(401);
   });
 
   test("logout ends the session", async () => {

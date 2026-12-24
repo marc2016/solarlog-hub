@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useCanWrite } from "../account.ts";
 import { api, type Database, type DatabaseType } from "../api.ts";
 import { Notice } from "../components/Field.tsx";
 import { CheckIcon, PauseIcon, PlusIcon } from "../components/Icons.tsx";
 
 export function Databases() {
+  const canWrite = useCanWrite();
   const location = useLocation();
   const flash = (location.state as { flash?: string } | null)?.flash;
   const [data, setData] = useState<{ databases: Database[]; types: DatabaseType[] } | null>(null);
@@ -27,9 +29,11 @@ export function Databases() {
           <h1>Datenbanken</h1>
           <div className="sub">Jede aktive Datenbank erhält die Daten aller Anlagen.</div>
         </div>
-        <Link to="/databases/new" className="btn btn-primary">
-          <PlusIcon /> Datenbank hinzufügen
-        </Link>
+        {canWrite && (
+          <Link to="/databases/new" className="btn btn-primary">
+            <PlusIcon /> Datenbank hinzufügen
+          </Link>
+        )}
       </div>
       {flash && <Notice kind="ok">{flash}</Notice>}
       {data.databases.length === 0 && (
@@ -46,7 +50,11 @@ export function Databases() {
             <article key={d.id} className="card inst-card" data-testid={`db-${d.name}`}>
               <div className="inst-head">
                 <div>
-                  <Link to={`/databases/${d.id}/edit`}>{d.name}</Link>
+                  {canWrite ? (
+                    <Link to={`/databases/${d.id}/edit`}>{d.name}</Link>
+                  ) : (
+                    <strong>{d.name}</strong>
+                  )}
                   <div className="inst-source">{type?.label ?? d.type}</div>
                 </div>
                 {d.enabled ? (
