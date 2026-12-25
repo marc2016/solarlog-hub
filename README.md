@@ -43,6 +43,12 @@ Ertrag und sagt den Ertrag für heute und morgen voraus. Verschattung und Schnee
 [Open-Meteo](https://open-meteo.com/) (frei für private Nutzung) und [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/de/)
 gesendet. Ohne diese Angaben fragt der Hub dort nichts ab.
 
+Unter **Standort** zeigt die Anlagenseite das Dach im Luftbild. Dort suchst du nach der Adresse, klickst auf das Dach und
+übernimmst den Standort. Die Luftbilder sind offene Daten der Landesvermessung, in Nordrhein-Westfalen mit 10 cm und sonst
+meist mit 20 cm je Bildpunkt. Für Bremen, Schleswig-Holstein und Orte außerhalb Deutschlands gibt es nur die Karte von
+[OpenStreetMap](https://www.openstreetmap.org/copyright). Die Bilder lädt dein Browser direkt von diesen Diensten. Die Suche
+und die Frage nach dem Bundesland schickt der Hub an [Nominatim](https://nominatim.org/), den Suchdienst von OpenStreetMap.
+
 Der **Datenbestand** zeigt, seit wann Daten gespeichert sind und welche Tage fehlen. Nächte zählen nicht als Lücke.
 Alle Anlagen im Vergleich stehen unter **Datenbestand** in der Übersicht.
 

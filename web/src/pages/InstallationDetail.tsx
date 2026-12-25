@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useCanWrite } from "../account.ts";
 import {
@@ -38,6 +38,8 @@ import {
 import { usePolling } from "../hooks.ts";
 import { sourceLabel } from "./Overview.tsx";
 
+const PlantMap = lazy(() => import("../components/PlantMap.tsx"));
+
 const MAX_SERIES = SERIES_VARS.length;
 const NO_GROUP = "nogroup";
 
@@ -68,7 +70,7 @@ export function InstallationDetail() {
   const alerts = usePolling(() => api<Alerts>("GET", "/api/alerts"), 60_000, [id]);
 
   const plant = inst?.plant;
-  const hasLocation = plant?.latitude !== undefined;
+  const position = plant?.latitude === undefined ? null : `${plant.latitude}|${plant.longitude}`;
   // The server accepts the angles only with location and power.
   const hasForecast = plant?.tilt !== undefined;
   const forecast = usePolling(
@@ -77,7 +79,7 @@ export function InstallationDetail() {
         ? (await api<{ forecast: Forecast | null }>("GET", `/api/installations/${id}/forecast`)).forecast
         : null,
     30 * 60_000,
-    [id, hasForecast],
+    [id, hasForecast, position],
   );
 
   // While an import runs, poll the status quickly; when it ends, reload the data.
@@ -238,14 +240,21 @@ export function InstallationDetail() {
         </section>
       </div>
 
+      {(position || canWrite) && (
+        <Suspense>
+          <PlantMap
+            key={id}
+            installation={inst}
+            onSaved={(saved) => {
+              setInst(saved);
+              setDataVersion((v) => v + 1);
+            }}
+          />
+        </Suspense>
+      )}
       {inst.plant?.feedInTariff !== undefined && <RevenueSection id={id} dataVersion={dataVersion} />}
       {hasForecast && <ForecastSection forecast={forecast.data ?? null} error={forecast.error} />}
-      <PowerSection
-        id={id}
-        dataVersion={dataVersion}
-        hasLocation={hasLocation}
-        forecast={forecast.data ?? null}
-      />
+      <PowerSection id={id} dataVersion={dataVersion} position={position} forecast={forecast.data ?? null} />
       <YieldSection id={id} dataVersion={dataVersion} />
       <HistorySection key={id} id={id} dataVersion={dataVersion} />
       {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}
@@ -299,10 +308,11 @@ const axisEnergy = (v: number) => `${formatNumber(v / 1000, 0)} kWh`;
 function PowerSection(props: {
   id: string;
   dataVersion: number;
-  hasLocation: boolean;
+  /** Changes with the location; null without one. */
+  position: string | null;
   forecast: Forecast | null;
 }) {
-  const { id, dataVersion, hasLocation, forecast } = props;
+  const { id, dataVersion, position, forecast } = props;
   const [date, setDate] = useState(todayIso);
   const [view, setView] = useState<"total" | "inverters">("total");
   const [curve, setCurve] = useState<PowerCurve | null>(null);
@@ -335,12 +345,12 @@ function PowerSection(props: {
 
   const weather = usePolling(
     async () =>
-      hasLocation
+      position
         ? (await api<{ weather: Weather | null }>("GET", `/api/installations/${id}/weather?date=${date}`))
             .weather
         : null,
     30 * 60_000,
-    [id, date, hasLocation],
+    [id, date, position],
   );
   // While another day loads, the old weather must not stand below its curve.
   const dayWeather = weather.data?.date === date ? weather.data : null;

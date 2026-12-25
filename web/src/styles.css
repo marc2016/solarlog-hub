@@ -1196,3 +1196,79 @@ details summary {
     font-size: 0.87rem;
   }
 }
+
+/* ---- Map of a plant ---- */
+.map {
+  height: 380px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  /* Keeps the layers of the map below the header. */
+  isolation: isolate;
+  font: inherit;
+}
+.map:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.map-editing .map {
+  cursor: crosshair;
+}
+.map-pin svg {
+  display: block;
+  fill: var(--sun);
+  stroke: #191919;
+  stroke-width: 1.5;
+}
+.map-pin circle {
+  fill: #fff;
+}
+.map-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.map-search form {
+  display: flex;
+  gap: 0.5rem;
+}
+.map-hits button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.map-hits button:hover {
+  background: var(--surface-2);
+}
+.map-hits button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.map-search input {
+  flex: 1;
+  min-width: 0;
+}
+.map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.map-note {
+  margin: 0.5rem 0 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+@media (max-width: 560px) {
+  .map {
+    height: 300px;
+  }
+}

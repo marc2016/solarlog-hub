@@ -84,6 +84,14 @@ export class FakeApi {
     deliveryErrors: {},
   };
   notifications: Record<string, unknown> = { email: null, pushover: null };
+  /** Hits of the place search. */
+  places: Record<string, unknown>[] = [];
+  /** Federal state of every location. */
+  region: string | null = "DE-NW";
+  /** Requested map tiles and aerial images, by host. */
+  tiles: URL[] = [];
+  /** Hosts whose images fail. */
+  brokenTiles = new Set<string>();
   calls: { method: string; path: string; body: unknown }[] = [];
   private overrides = new Map<string, Handler>();
 
@@ -126,6 +134,17 @@ export class FakeApi {
   }
 
   async install(page: Page): Promise<void> {
+    // Tests never load real map images.
+    await page.route(/^https:\/\//, (route) => {
+      const url = new URL(route.request().url());
+      this.tiles.push(url);
+      if (this.brokenTiles.has(url.host)) return route.abort();
+      const color = url.search ? "#8a9a7b" : "#e8e4dc";
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${color}" stroke="#777"/></svg>`,
+      });
+    });
     await page.route("**/api/**", async (route) => {
       const req = route.request();
       const url = new URL(req.url());
@@ -200,6 +219,8 @@ export class FakeApi {
       }
       return this.installations;
     }
+    if (path === "/api/places") return { places: this.places };
+    if (path === "/api/places/region") return { region: this.region };
     const m = /^\/api\/installations\/([^/]+)(?:\/(\w+))?$/.exec(path);
     if (!m) return undefined;
     const [, id, sub] = m as unknown as [string, string, string | undefined];
@@ -212,6 +233,9 @@ export class FakeApi {
           return null;
         }
         if (method === "PUT") Object.assign(inst, { name: (body as { name: string }).name });
+        return inst;
+      case "location":
+        inst.plant = { ...inst.plant, ...(body as Record<string, number>) };
         return inst;
       case "status":
         return this.status[id];

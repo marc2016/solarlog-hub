@@ -149,3 +149,19 @@ An installation SHALL have two optional settings for the stored weather: the mea
 #### Scenario: Older configuration
 - **WHEN** a `config.json` of version 6 is loaded
 - **THEN** it is upgraded to version 7, and all installations keep their settings
+
+### Requirement: Storing only the location
+`PUT /api/installations/:id/location` SHALL store the given latitude and longitude and SHALL leave every other setting of the installation as it is. Both values SHALL be required and checked like in the form.
+
+#### Scenario: Other plant facts stay
+- **GIVEN** an installation with power and remuneration
+- **WHEN** only its location is stored
+- **THEN** power and remuneration are unchanged
+
+#### Scenario: Location incomplete
+- **WHEN** the longitude is missing
+- **THEN** the request is rejected with `400` and names the longitude
+
+#### Scenario: Reader
+- **WHEN** a user without write access sends a location
+- **THEN** the request is rejected with `403`

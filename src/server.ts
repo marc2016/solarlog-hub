@@ -9,12 +9,14 @@ import { registerAlertRoutes } from "./http/routes/alerts.ts";
 import { registerDatabaseRoutes } from "./http/routes/databases.ts";
 import { registerInstallationRoutes } from "./http/routes/installations.ts";
 import { registerLiveRoutes } from "./http/routes/live.ts";
+import { registerPlaceRoutes } from "./http/routes/places.ts";
 import { registerStatusRoutes } from "./http/routes/status.ts";
 import { registerWeatherRoutes } from "./http/routes/weather.ts";
 import { runImport } from "./import/runImport.ts";
 import { Scheduler } from "./import/scheduler.ts";
 import { LiveData } from "./live.ts";
 import type { Logger } from "./log.ts";
+import { Places } from "./places.ts";
 import { ReferenceData } from "./reference.ts";
 import { WeatherData } from "./weather.ts";
 import { WeatherRecorder } from "./weatherRecorder.ts";
@@ -81,6 +83,7 @@ export async function startServer(
         registerStatusRoutes(a, scheduler);
         registerLiveRoutes(a, store, live, reference);
         registerWeatherRoutes(a, { store, live, weather, recorder });
+        registerPlaceRoutes(a, new Places());
         registerAlertRoutes(a, { store, monitor });
       },
     },
