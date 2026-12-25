@@ -1,14 +1,13 @@
 import { DateTime } from "luxon";
-import type { Plant } from "./config/plant.ts";
+import { roofsOf, type Plant, type Roof } from "./config/plant.ts";
 import { AnswerCache, coarse, fetchJson, noData, withParams } from "./publicService.ts";
 
 /** Where a plant stands and how its modules face, as needed by the services below. */
 export interface Site {
   latitude: number;
   longitude: number;
-  tilt: number;
-  /** 0 = south, -90 = east, 90 = west */
-  azimuth: number;
+  /** At least one. */
+  roofs: Roof[];
 }
 
 /**
@@ -35,10 +34,16 @@ const URLS: ReferenceUrls = {
 /** Null unless every needed fact is known. */
 export function siteOf(plant: Plant | undefined): Site | null {
   if (!plant) return null;
-  const { latitude, longitude, tilt, azimuth } = plant;
-  if (latitude === undefined || longitude === undefined || tilt === undefined || azimuth === undefined)
-    return null;
-  return { latitude, longitude, tilt, azimuth };
+  const { latitude, longitude } = plant;
+  const roofs = roofsOf(plant);
+  if (latitude === undefined || longitude === undefined || roofs.length === 0) return null;
+  return { latitude, longitude, roofs };
+}
+
+/** Mean of a value per kWp over the roofs, weighted by their power. `values` has one entry per roof. */
+function weightedMean(roofs: Roof[], values: number[]): number {
+  const total = roofs.reduce((sum, r) => sum + r.peakPower, 0);
+  return roofs.reduce((sum, r, i) => sum + values[i]! * r.peakPower, 0) / total;
 }
 
 /** Expected yields in kWh per kWp from public services, cached. */
@@ -54,13 +59,34 @@ export class ReferenceData {
   }
 
   /** Expected yield per local day from satellite irradiance; days with gaps are left out. */
-  dailyYields(site: Site, from: string, to: string): Promise<Map<string, number>> {
+  async dailyYields(site: Site, from: string, to: string): Promise<Map<string, number>> {
+    const perRoof = await Promise.all(site.roofs.map((roof) => this.roofYields(site, roof, from, to)));
+    const result = new Map<string, number>();
+    for (const day of perRoof[0]!.keys()) {
+      const values = perRoof.map((yields) => yields.get(day));
+      if (values.every((v) => v !== undefined)) result.set(day, weightedMean(site.roofs, values));
+    }
+    return result;
+  }
+
+  /** Long-term average yield per day for each month, January first. */
+  async monthlyAverages(site: Site): Promise<number[]> {
+    const perRoof = await Promise.all(site.roofs.map((roof) => this.roofAverages(site, roof)));
+    return perRoof[0]!.map((_, month) =>
+      weightedMean(
+        site.roofs,
+        perRoof.map((averages) => averages[month]!),
+      ),
+    );
+  }
+
+  private roofYields(site: Site, roof: Roof, from: string, to: string): Promise<Map<string, number>> {
     const url = withParams(this.urls.openMeteo, {
       latitude: coarse(site.latitude),
       longitude: coarse(site.longitude),
       hourly: "global_tilted_irradiance",
-      tilt: String(site.tilt),
-      azimuth: String(site.azimuth),
+      tilt: String(roof.tilt),
+      azimuth: String(roof.azimuth),
       timezone: this.zone,
       start_date: from,
       end_date: to,
@@ -77,15 +103,14 @@ export class ReferenceData {
     });
   }
 
-  /** Long-term average yield per day for each month, January first. */
-  monthlyAverages(site: Site): Promise<number[]> {
+  private roofAverages(site: Site, roof: Roof): Promise<number[]> {
     const url = withParams(this.urls.pvgis, {
       lat: coarse(site.latitude),
       lon: coarse(site.longitude),
       peakpower: "1",
       loss: String(SYSTEM_LOSS_PERCENT),
-      angle: String(site.tilt),
-      aspect: String(site.azimuth),
+      angle: String(roof.tilt),
+      aspect: String(roof.azimuth),
       outputformat: "json",
     });
     return this.cache.get(url, MONTHLY_TTL, async () => {

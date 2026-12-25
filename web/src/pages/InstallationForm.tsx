@@ -7,6 +7,7 @@ import { BackIcon, PlugIcon } from "../components/Icons.tsx";
 import {
   EMPTY_PLANT,
   PlantFields,
+  plantPayload,
   plantState,
   type PlantState,
   type WeatherState,
@@ -71,6 +72,11 @@ function fromInstallation(i: Installation): FormState {
   };
 }
 
+const withoutRoofErrors = (errors: FieldErrors): FieldErrors =>
+  Object.fromEntries(
+    Object.entries(errors).filter(([key]) => !/^plant\.(roofs|peakPower|tilt|azimuth)/.test(key)),
+  );
+
 function sourcePayload(f: FormState) {
   if (f.type === "http") return { type: "http", url: f.url };
   if (f.type === "local") return { type: "local", directory: f.directory };
@@ -123,7 +129,7 @@ export function InstallationForm() {
       intervalSeconds: form.intervalSeconds,
       observed: form.observed,
       source: sourcePayload(form),
-      plant: form.plant,
+      plant: plantPayload(form.plant),
       weather: form.weather,
       alerts: { enabled: form.alertsEnabled, threshold: form.threshold },
     };
@@ -363,7 +369,11 @@ export function InstallationForm() {
           weather={form.weather}
           errors={errors}
           open={original?.plant !== undefined}
-          onChange={(v) => set("plant", v)}
+          onChange={(v) => {
+            // The messages name roofs by position.
+            if (v.roofs.length !== form.plant.roofs.length) setErrors(withoutRoofErrors);
+            set("plant", v);
+          }}
           onWeatherChange={(v) => set("weather", v)}
         />
 
