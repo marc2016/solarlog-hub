@@ -54,7 +54,7 @@ export interface DatabaseConfig {
   settings: DatabaseSettings;
 }
 
-export const CONFIG_VERSION = 7;
+export const CONFIG_VERSION = 8;
 
 export interface StoredConfig {
   version: typeof CONFIG_VERSION;

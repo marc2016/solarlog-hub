@@ -112,3 +112,19 @@ test("stores only the location", async () => {
   expect((await put({ latitude: 50, longitude: 7 }, "x")).statusCode).toBe(404);
   expect(t.store.getInstallation(id)).toEqual(after);
 });
+
+test("the roofs of a plant stay when its location changes", async () => {
+  const roofs = [
+    { peakPower: 5, tilt: 30, azimuth: -90 },
+    { peakPower: 4, tilt: 30, azimuth: 90 },
+  ];
+  const { id } = await t.store.createInstallation({
+    name: "Dach",
+    source: { type: "local", directory: "/d" },
+    plant: { latitude: 50, longitude: 7, roofs },
+  });
+  const payload = { latitude: 51, longitude: 8 };
+  const res = await t.api({ method: "PUT", url: `/api/installations/${id}/location`, payload });
+  expect(res.statusCode).toBe(200);
+  expect(t.store.getInstallation(id)!.plant).toEqual({ peakPower: 9, latitude: 51, longitude: 8, roofs });
+});

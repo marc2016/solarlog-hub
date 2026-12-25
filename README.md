@@ -39,7 +39,9 @@ Darunter stehen alle Jahre und die Monate mehrerer Jahre nebeneinander. Zeiträu
 Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu. Mit der Anlagenleistung
 vergleicht sie den Ertrag je kWp mit deinen anderen und den beobachteten Anlagen. Mit dem Standort zeigt sie Bewölkung
 und Sonnenstrahlung unter der Leistungskurve. Kommen Neigung und Ausrichtung dazu, vergleicht sie auch mit dem erwarteten
-Ertrag und sagt den Ertrag für heute und morgen voraus. Verschattung und Schnee kennt die Prognose nicht. Dafür wird der Standort, auf etwa einen Kilometer gerundet, an
+Ertrag und sagt den Ertrag für heute und morgen voraus. Zeigen die Module in verschiedene Richtungen, zum Beispiel nach
+Ost und West, trägst du jede Dachfläche mit eigener Leistung, Neigung und Ausrichtung ein.
+Verschattung und Schnee kennt die Prognose nicht. Dafür wird der Standort, auf etwa einen Kilometer gerundet, an
 [Open-Meteo](https://open-meteo.com/) (frei für private Nutzung) und [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/de/)
 gesendet. Ohne diese Angaben fragt der Hub dort nichts ab.
 
