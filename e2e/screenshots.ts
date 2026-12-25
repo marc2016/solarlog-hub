@@ -60,7 +60,18 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
   };
   const kwh = today / 1000;
   inst.plant = { feedInTariff: 8.11, cost: 14_900, commissionedOn: "2021-04-12", peakPower: 9.8 };
-  Object.assign(inst.plant, { latitude: 51.34, longitude: 9.48, tilt: 35, azimuth: 30 });
+  Object.assign(inst.plant, {
+    latitude: 51.34,
+    longitude: 9.48,
+    ...(inverters.length > 1
+      ? {
+          roofs: [
+            { peakPower: 5.6, tilt: 35, azimuth: 0 },
+            { peakPower: 4.2, tilt: 35, azimuth: 90 },
+          ],
+        }
+      : { tilt: 35, azimuth: 30 }),
+  });
   const peak = inverters.reduce((sum, i) => sum + i.peak, 0);
   const expected: [string, number][] = [];
   for (let t = START; t <= START + DAY_LENGTH; t += 10 * MINUTE)

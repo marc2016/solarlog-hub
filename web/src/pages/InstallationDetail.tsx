@@ -70,7 +70,7 @@ export function InstallationDetail() {
   const plant = inst?.plant;
   const hasLocation = plant?.latitude !== undefined;
   // The server accepts the angles only with location and power.
-  const hasForecast = plant?.tilt !== undefined;
+  const hasForecast = plant?.tilt !== undefined || plant?.roofs !== undefined;
   const forecast = usePolling(
     async () =>
       hasForecast

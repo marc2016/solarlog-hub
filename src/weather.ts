@@ -65,17 +65,28 @@ export class WeatherData {
   /** Null unless location, angles and power are known. `today` is local midnight. */
   async forecast(plant: Plant | undefined, today: DateTime): Promise<Forecast | null> {
     const site = siteOf(plant);
-    if (!site || plant?.peakPower === undefined) return null;
+    if (!site) return null;
     const days = [today, today.plus({ days: 1 }), today.plus({ days: 2 })] as const;
-    const angles = { tilt: String(site.tilt), azimuth: String(site.azimuth) };
-    const hours = await this.load(site, ["global_tilted_irradiance"], angles, days[0], days[2]);
-    // 1 kWp is the power at 1000 W/m², so the irradiance is also W per kWp before losses.
-    const factor = plant.peakPower * PERFORMANCE_RATIO;
-    // Each value is the mean of the hour before its time.
-    const expected = hours.map(({ time, values: [v] }) => ({
-      end: time,
-      watts: typeof v === "number" ? v * factor : null,
-    }));
+    const perRoof = await Promise.all(
+      site.roofs.map(async ({ peakPower, tilt, azimuth }) => {
+        const angles = { tilt: String(tilt), azimuth: String(azimuth) };
+        const hours = await this.load(site, ["global_tilted_irradiance"], angles, days[0], days[2]);
+        // 1 kWp is the power at 1000 W/m², so the irradiance is also W per kWp before losses.
+        const factor = peakPower * PERFORMANCE_RATIO;
+        return hours.map(({ time, values: [v] }) => ({
+          time,
+          watts: typeof v === "number" ? v * factor : null,
+        }));
+      }),
+    );
+    // Each value is the mean of the hour before its time. The roofs have the same hours.
+    const expected = perRoof[0]!.map(({ time }, i) => {
+      const watts = perRoof.map((hours) => hours[i]?.watts ?? null);
+      return {
+        end: time,
+        watts: watts.every((w) => w !== null) ? watts.reduce((sum, w) => sum + w, 0) : null,
+      };
+    });
     const within = (start: DateTime, stop: DateTime) =>
       expected.filter((h) => h.end > start && h.end <= stop);
     return {

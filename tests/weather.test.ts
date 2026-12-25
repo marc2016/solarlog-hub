@@ -25,7 +25,7 @@ class Service {
   requests: URL[] = [];
   status = 200;
   /** W/m² on the modules for the hour that ends at `time`. */
-  irradiance: (time: DateTime) => number | null = () => 500;
+  irradiance: (time: DateTime, azimuth: string | null) => number | null = () => 500;
   private server!: Server;
   urls = { forecast: "", archive: "" };
 
@@ -51,7 +51,7 @@ class Service {
       cloud_cover: (t) => t.hour,
       direct_radiation: (t) => t.hour * 10,
       diffuse_radiation: () => 5,
-      global_tilted_irradiance: (t) => this.irradiance(t),
+      global_tilted_irradiance: (t) => this.irradiance(t, url.searchParams.get("azimuth")),
     };
     const columns = url.searchParams
       .get("hourly")!
@@ -100,15 +100,15 @@ describe("settings", () => {
     expect(fieldsOf({ weather: { system: "a\nb" } })).toEqual(["weather.system"]);
   });
 
-  test("a config of version 6 is upgraded", async () => {
+  test.each([6, 7])("a config of version %i is upgraded", async (version) => {
     const dir = mkdtempSync(join(tmpdir(), "sl-weather-"));
     const installation = { id: "1", name: "Dach", enabled: true, intervalSeconds: 600, source, plant };
     writeFileSync(
       join(dir, "config.json"),
-      JSON.stringify({ version: 6, databases: [], installations: [installation], notifications: {} }),
+      JSON.stringify({ version, databases: [], installations: [installation], notifications: {} }),
     );
     expect((await ConfigStore.load(dir)).installations).toEqual([installation]);
-    expect(existsSync(join(dir, "config.v6.json"))).toBe(true);
+    expect(existsSync(join(dir, `config.v${version}.json`))).toBe(true);
   });
 });
 
@@ -232,6 +232,28 @@ describe("API", () => {
     expect(power.get("2024-06-21T09:00:00.000Z")).toBe(4000); // 11:00
     expect(power.get("2024-06-21T08:00:00.000Z")).toBe(2000);
     expect(power.has("2024-06-21T11:00:00.000Z")).toBe(false);
+  });
+
+  test("forecast over several roofs", async () => {
+    // The east roof has sun until 12 o'clock local time, the west roof half of it from then on.
+    service.irradiance = (time, azimuth) => {
+      const { hour, day } = time.setZone(Z);
+      if (azimuth === "-90") return hour === 12 ? 500 : 0;
+      if (day === 22 && hour === 9) return null;
+      return hour === 12 || hour === 13 ? 250 : 0;
+    };
+    const roofs = [
+      { peakPower: 6, tilt: 30, azimuth: -90 },
+      { peakPower: 4, tilt: 20, azimuth: 90 },
+    ];
+    const { forecast } = (await get(await add({ ...location, roofs }), "forecast")).json();
+    expect(forecast.days).toEqual([
+      { date: "2024-06-21", energy: expect.closeTo(2400 + 800 + 800) as number },
+      { date: "2024-06-22", energy: null },
+    ]);
+    const power = new Map(forecast.power);
+    expect(power.get("2024-06-21T09:30:00.000Z")).toBe(3200);
+    expect(power.get("2024-06-21T10:30:00.000Z")).toBe(800);
   });
 
   test("missing hours are no forecast", async () => {

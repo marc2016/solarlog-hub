@@ -56,6 +56,12 @@ export type PublicSource =
   | { type: "local"; directory: string }
   | { type: "http"; url: string };
 
+export interface Roof {
+  peakPower: number;
+  tilt: number;
+  azimuth: number;
+}
+
 /** Optional facts about a plant (see src/config/plant.ts). */
 export interface Plant {
   peakPower?: number;
@@ -68,6 +74,8 @@ export interface Plant {
   longitude?: number;
   tilt?: number;
   azimuth?: number;
+  /** Two or more; then `peakPower` is their sum, and `tilt` and `azimuth` are missing. */
+  roofs?: Roof[];
 }
 
 export interface WeatherNames {
