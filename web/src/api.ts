@@ -102,6 +102,14 @@ export interface Forecast {
   power: [string, number][];
 }
 
+/** A hit of the place search (see src/places.ts). */
+export interface Place {
+  name: string;
+  latitude: number;
+  longitude: number;
+  region: string | null;
+}
+
 export interface Installation {
   id: string;
   name: string;

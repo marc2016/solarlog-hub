@@ -158,7 +158,9 @@ export function PlantFields(props: {
         <p className="muted">
           Mit dem Standort zeigt die Anlagenseite das Wetter und der Hub speichert es in der Datenbank. Kommen
           Leistung, Neigung und Ausrichtung dazu, zeigt sie auch den erwarteten Ertrag und eine Prognose.
-          Dafür wird der Standort, auf etwa einen Kilometer gerundet, an Open-Meteo und PVGIS gesendet.
+          Dafür wird der Standort, auf etwa einen Kilometer gerundet, an Open-Meteo und PVGIS gesendet. Auf
+          der Anlagenseite lässt er sich auch über eine Suche auf der Karte setzen. Ihre Bilder lädt dein
+          Browser von OpenStreetMap und der Landesvermessung.
         </p>
         <div className="form-row">
           {field("latitude", "Breitengrad", "z. B. 51,34")}

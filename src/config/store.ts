@@ -125,16 +125,35 @@ export class ConfigStore extends EventEmitter<ConfigEvents> {
     });
   }
 
+  /** Stores only the location of the plant. Returns undefined for an unknown id. */
+  async setLocation(
+    id: string,
+    { latitude, longitude }: { latitude?: unknown; longitude?: unknown },
+  ): Promise<Installation | undefined> {
+    const update = (previous: Installation) => ({
+      plant: { ...previous.plant, latitude, longitude },
+    });
+    return (await this.changeInstallation(id, update))?.installation;
+  }
+
   /** Returns undefined for an unknown id. */
   updateInstallation(
     id: string,
     input: unknown,
   ): Promise<{ installation: Installation; previous: Installation } | undefined> {
+    return this.changeInstallation(id, () => input);
+  }
+
+  /** `input` sees the stored installation as it is when its turn in the queue comes. */
+  private changeInstallation(
+    id: string,
+    input: (previous: Installation) => unknown,
+  ): Promise<{ installation: Installation; previous: Installation } | undefined> {
     return this.enqueue(async () => {
       const previous = this.config.installations.find((x) => x.id === id);
       if (!previous) return undefined;
       const others = this.config.installations.filter((x) => x.id !== id);
-      const installation = buildInstallation(input, previous, others, id);
+      const installation = buildInstallation(input(previous), previous, others, id);
       await this.commit({
         ...this.config,
         installations: this.config.installations.map((x) => (x.id === id ? installation : x)),

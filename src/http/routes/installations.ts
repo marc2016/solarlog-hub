@@ -72,6 +72,22 @@ export function registerInstallationRoutes(
     }
   });
 
+  app.put<{ Params: { id: string } }>("/api/installations/:id/location", async (request, reply) => {
+    const { latitude, longitude } = (request.body ?? {}) as { latitude?: unknown; longitude?: unknown };
+    const missing = Object.entries({ latitude, longitude })
+      .filter(([, value]) => value === undefined || value === null || value === "")
+      .map(([key]) => [`plant.${key}`, "Bitte ausfüllen"]);
+    if (missing.length > 0)
+      return reply.code(400).send({ error: "Ungültige Eingaben", fields: Object.fromEntries(missing) });
+    try {
+      const installation = await store.setLocation(request.params.id, { latitude, longitude });
+      if (!installation) return reply.code(404).send({ error: "Anlage nicht gefunden" });
+      return publicInstallation(installation);
+    } catch (err) {
+      return validationReply(reply, err);
+    }
+  });
+
   app.delete<{ Params: { id: string } }>("/api/installations/:id", async (request, reply) => {
     const deleted = await store.deleteInstallation(request.params.id);
     if (!deleted) return reply.code(404).send({ error: "Anlage nicht gefunden" });

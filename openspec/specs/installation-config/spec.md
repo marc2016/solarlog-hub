@@ -150,6 +150,22 @@ An installation SHALL have two optional settings for the stored weather: the mea
 - **WHEN** a `config.json` of version 6 is loaded
 - **THEN** it is upgraded to version 7, and all installations keep their settings
 
+### Requirement: Storing only the location
+`PUT /api/installations/:id/location` SHALL store the given latitude and longitude and SHALL leave every other setting of the installation as it is. Both values SHALL be required and checked like in the form.
+
+#### Scenario: Other plant facts stay
+- **GIVEN** an installation with power and remuneration
+- **WHEN** only its location is stored
+- **THEN** power and remuneration are unchanged
+
+#### Scenario: Location incomplete
+- **WHEN** the longitude is missing
+- **THEN** the request is rejected with `400` and names the longitude
+
+#### Scenario: Reader
+- **WHEN** a user without write access sends a location
+- **THEN** the request is rejected with `403`
+
 ### Requirement: Several roofs
 Instead of one tilt and azimuth, the plant facts SHALL accept 2 to 10 roofs, each with its own power in kWp, tilt and azimuth. All three SHALL be required for every roof, and the location as well. The installed power SHALL then be the sum of the roofs. A list with a single roof SHALL be stored as power, tilt and azimuth of the plant.
 
