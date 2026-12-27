@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { DatabaseConfig } from "../../config/schema.ts";
+import type { DatabaseConfig, Installation } from "../../config/schema.ts";
 import type { ConfigStore } from "../../config/store.ts";
 import { yieldHistory } from "../../history.ts";
 import { liveDatabase, type LiveData } from "../../live.ts";
@@ -29,6 +29,7 @@ export function registerShareRoutes(
   app.get("/api/shares", async () => {
     const names = new Map(store.installations.map((i) => [i.id, i.name]));
     return shares.list.flatMap((s) => {
+      if (s.installationId === null) return { ...answer(s), installation: null };
       const installation = names.get(s.installationId);
       return installation === undefined ? [] : { ...answer(s), installation };
     });
@@ -36,12 +37,15 @@ export function registerShareRoutes(
 
   app.post("/api/shares", async (request, reply) => {
     const body = (request.body ?? {}) as { installationId?: unknown; name?: unknown; expiresOn?: unknown };
+    const { installationId } = body;
     const installation =
-      typeof body.installationId === "string" ? store.getInstallation(body.installationId) : undefined;
-    if (!installation) return reply.code(404).send({ error: "Anlage nicht gefunden" });
+      typeof installationId === "string" ? store.getInstallation(installationId) : undefined;
+    // Never everything by accident: that takes an explicit null.
+    if (!installation && installationId !== null)
+      return reply.code(404).send({ error: "Anlage nicht gefunden" });
     try {
-      const share = await shares.create(installation.id, body, today());
-      return reply.code(201).send({ ...answer(share), installation: installation.name });
+      const share = await shares.create(installation?.id ?? null, body, today());
+      return reply.code(201).send({ ...answer(share), installation: installation?.name ?? null });
     } catch (err) {
       return validationReply(reply, err);
     }
@@ -57,27 +61,43 @@ export function registerShareRoutes(
     shares.deleteOf(id).catch((err: unknown) => app.log.error({ err }, "Cannot remove the public links"));
   });
 
-  type Public = { Params: { token: string }; Querystring: { date?: string } };
+  type Public = { Params: { token: string; plant?: string }; Querystring: { date?: string } };
 
-  /** Name of the installation of a valid link, or undefined after answering with 404. */
-  const released = (request: FastifyRequest<Public>, reply: FastifyReply): string | undefined => {
-    reply.header("cache-control", "no-store");
-    const share = shares.byToken(request.params.token);
-    const installation = share && !isExpired(share, today()) && store.getInstallation(share.installationId);
-    if (installation) return installation.name;
-    void reply.code(404).send({ error: "Dieser Link ist nicht gültig" });
-    return undefined;
+  /** The installations a valid link is for; undefined when the link does not work. */
+  const released = (token: string): { all: boolean; plants: Installation[] } | undefined => {
+    const share = shares.byToken(token);
+    if (!share || isExpired(share, today())) return undefined;
+    // Observed plants belong to somebody else.
+    if (share.installationId === null)
+      return { all: true, plants: store.installations.filter((i) => !i.observed) };
+    const installation = store.getInstallation(share.installationId);
+    return installation && { all: false, plants: [installation] };
   };
+  const invalid = (reply: FastifyReply) => reply.code(404).send({ error: "Dieser Link ist nicht gültig" });
 
   app.get<Public>(PUBLIC_PREFIX + "/:token", async (request, reply) => {
-    const name = released(request, reply);
-    return name === undefined ? reply : { name, timezone };
+    reply.header("cache-control", "no-store");
+    const link = released(request.params.token);
+    if (!link) return invalid(reply);
+    if (link.all) return { timezone, plants: link.plants.map(({ id, name }) => ({ id, name })) };
+    return { timezone, name: link.plants[0]!.name };
   });
 
-  const values = (path: string, load: (database: DatabaseConfig, system: string, date?: string) => unknown) =>
-    app.get<Public>(`${PUBLIC_PREFIX}/:token/${path}`, async (request, reply) => {
-      const name = released(request, reply);
-      if (name === undefined) return reply;
+  /** One plant is reached directly below the token, one of all plants by its id. */
+  const plantOf = ({ token, plant }: Public["Params"]): Installation | undefined => {
+    const link = released(token);
+    if (link?.all !== (plant !== undefined)) return undefined;
+    return link.all ? link.plants.find((i) => i.id === plant) : link.plants[0];
+  };
+
+  const values = (
+    path: string,
+    load: (database: DatabaseConfig, system: string, date?: string) => unknown,
+  ) => {
+    const handler = async (request: FastifyRequest<Public>, reply: FastifyReply) => {
+      reply.header("cache-control", "no-store");
+      const name = plantOf(request.params)?.name;
+      if (name === undefined) return invalid(reply);
       const { date } = request.query;
       if (live.dayBounds(date) === null)
         return reply.code(400).send({ error: "Ungültiges Datum, erwartet JJJJ-MM-TT" });
@@ -90,7 +110,10 @@ export function registerShareRoutes(
         request.log.warn({ err }, "Public link: query failed");
         return reply.code(502).send({ error: "Die Daten sind gerade nicht verfügbar" });
       }
-    });
+    };
+    app.get<Public>(`${PUBLIC_PREFIX}/:token/${path}`, handler);
+    app.get<Public>(`${PUBLIC_PREFIX}/:token/plants/:plant/${path}`, handler);
+  };
 
   values("live", (database, system) => live.live(database, system));
   values("power", (database, system, date) => live.power(database, system, date));

@@ -86,7 +86,8 @@ function PublicLinks() {
         <p className="muted">Lädt …</p>
       ) : shares.length === 0 ? (
         <p className="muted">
-          Es gibt keine. Einen Link zu einer Anlage erstellst du auf ihrer Seite mit „Freigeben“.
+          Es gibt keine. Mit „Freigeben“ erstellst du sie, für eine Anlage auf ihrer Seite und für alle in der
+          Übersicht.
         </p>
       ) : (
         <ShareList

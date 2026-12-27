@@ -18,8 +18,9 @@ function dayIn(days: number): string {
   return day.toISOString().slice(0, 10);
 }
 
-/** Dialog with the public links of an installation. */
-export function ShareButton({ installation }: { installation: Pick<Installation, "id" | "name"> }) {
+/** Dialog with the public links of an installation, or with those for all when it is null. */
+export function ShareButton({ installation }: { installation: Pick<Installation, "id" | "name"> | null }) {
+  const installationId = installation?.id ?? null;
   const dialog = useRef<HTMLDialogElement>(null);
   const [shares, setShares] = useState<Share[] | null>(null);
   const [name, setName] = useState("");
@@ -37,7 +38,7 @@ export function ShareButton({ installation }: { installation: Pick<Installation,
     dialog.current?.showModal();
     try {
       const all = await api<Share[]>("GET", "/api/shares");
-      setShares(all.filter((s) => s.installationId === installation.id));
+      setShares(all.filter((s) => s.installationId === installationId));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -51,7 +52,7 @@ export function ShareButton({ installation }: { installation: Pick<Installation,
     const expiresOn = period === "never" ? null : period === "date" ? date : dayIn(Number(period));
     try {
       const share = await api<Share>("POST", "/api/shares", {
-        installationId: installation.id,
+        installationId,
         name,
         expiresOn,
       });
@@ -71,11 +72,14 @@ export function ShareButton({ installation }: { installation: Pick<Installation,
         Freigeben
       </button>
       <dialog ref={dialog} className="dialog dialog-wide" aria-labelledby="share-title">
-        <h2 id="share-title">„{installation.name}“ freigeben</h2>
+        <h2 id="share-title">{installation ? `„${installation.name}“` : "Alle Anlagen"} freigeben</h2>
         <div className="dialog-body stack">
           <p>
             Wer einen Link hat, sieht ohne Anmeldung aktuelle Werte, Leistungskurven, Erträge und
-            Wechselrichter dieser Anlage. Standort, Erlös, Zugangsdaten und andere Anlagen bleiben verborgen.
+            Wechselrichter{" "}
+            {installation
+              ? "dieser Anlage. Standort, Erlös, Zugangsdaten und andere Anlagen bleiben verborgen."
+              : "aller eigenen Anlagen, auch später hinzugefügter. Standort, Erlös, Zugangsdaten und beobachtete Anlagen bleiben verborgen."}
           </p>
           {shares && shares.length > 0 && (
             <>

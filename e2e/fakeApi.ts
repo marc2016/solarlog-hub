@@ -22,8 +22,8 @@ export interface FakeDatabase {
 
 export interface FakeShare {
   id: string;
-  installationId: string;
-  installation: string;
+  installationId: string | null;
+  installation: string | null;
   token: string;
   name: string;
   createdAt: string;
@@ -144,12 +144,12 @@ export class FakeApi {
     return inst;
   }
 
-  share(inst: FakeInstallation, extra: Partial<FakeShare> = {}): FakeShare {
+  share(inst: FakeInstallation | null, extra: Partial<FakeShare> = {}): FakeShare {
     const n = this.shares.length + 1;
     return {
       id: `share-${n}`,
-      installationId: inst.id,
-      installation: inst.name,
+      installationId: inst?.id ?? null,
+      installation: inst?.name ?? null,
       token: `token-${n}`,
       name: "",
       createdAt: new Date().toISOString(),
@@ -238,14 +238,14 @@ export class FakeApi {
     if (path === "/api/database-types") return DATABASE_TYPES;
     if (path.startsWith("/api/databases")) return this.handleDatabase(method, path, body);
     if (path.startsWith("/api/public/")) {
-      const [token, sub = ""] = path.split("/").slice(3) as [string, string?];
-      return this.publicPlants[token]?.[sub];
+      const [token, ...sub] = path.split("/").slice(3) as [string, ...string[]];
+      return this.publicPlants[token]?.[sub.join("/")];
     }
     if (path === "/api/users") return [{ id: "admin", name: "admin", role: "write", builtIn: true }];
     if (path === "/api/shares") {
       if (method === "GET") return this.shares;
       const { installationId, name, expiresOn } = body as FakeShare;
-      const inst = this.installations.find((i) => i.id === installationId)!;
+      const inst = this.installations.find((i) => i.id === installationId) ?? null;
       const share = this.share(inst, { name, expiresOn });
       this.shares.push(share);
       return share;

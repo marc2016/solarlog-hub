@@ -71,7 +71,11 @@ function ShareItem(props: { share: Share; showInstallation?: boolean; onRevoked:
         {showInstallation && (
           <>
             {" · "}
-            <Link to={`/installations/${share.installationId}`}>{share.installation}</Link>
+            {share.installationId === null ? (
+              "Alle Anlagen"
+            ) : (
+              <Link to={`/installations/${share.installationId}`}>{share.installation}</Link>
+            )}
           </>
         )}
         <div className={share.expired ? "err-text" : "muted"}>

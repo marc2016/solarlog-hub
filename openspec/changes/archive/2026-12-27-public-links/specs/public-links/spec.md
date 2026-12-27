@@ -7,6 +7,17 @@ A user with `write` SHALL be able to create, list and revoke public links under 
 - **WHEN** a user with `write` creates a link for `Oma` and one for `Mieter` and revokes the first one
 - **THEN** the link for `Mieter` still works, and the one for `Oma` does not
 
+### Requirement: Link for all installations
+A link SHALL be for one installation or, with `installationId` `null`, for all own installations. A link for all SHALL show the installations that exist at the time of the request, without observed ones. A request without `installationId` SHALL be refused and SHALL create no link.
+
+#### Scenario: New plant
+- **WHEN** a link for all exists and the installation `Garage` is added
+- **THEN** the link shows `Garage` too
+
+#### Scenario: Observed plant
+- **WHEN** `Nachbar` is marked as observed
+- **THEN** a link for all neither lists `Nachbar` nor returns its values
+
 ### Requirement: Expiry
 Creating a link SHALL require `expiresOn`, the last day on which it is valid in `TIMEZONE`, or `null` for an unlimited link. A missing value, an invalid date and a day in the past SHALL be refused with `400`. An expired link SHALL stay in the list, marked as expired, until it is removed.
 
@@ -19,11 +30,18 @@ Creating a link SHALL require `expiresOn`, the last day on which it is valid in 
 - **THEN** the response is `400` and no link is created
 
 ### Requirement: Public values
-`GET /api/public/:token` and the routes below it SHALL answer without a session with the name, the time zone, the current values, the power curve of a day, the daily yields of 30 days and the yields per month and year of the installation. They SHALL NOT return its id, location, revenue, cost, source, import status or warnings, nor anything about other installations.
+`GET /api/public/:token` and the routes below it SHALL answer without a session. For one installation they SHALL return its name, the time zone, the current values, the power curve of a day, the daily yields of 30 days and the yields per month and year. For all installations, `GET /api/public/:token` SHALL return the time zone and the id and name of each, and `/api/public/:token/plants/:id` SHALL give the same values for one of them.
 
 #### Scenario: Visitor
 - **WHEN** a client without a cookie calls `GET /api/public/<token of Dach>`
 - **THEN** the answer contains the name `Dach` and the time zone, and nothing else
+
+#### Scenario: Other plant
+- **WHEN** a visitor with the link of `Dach` asks for the values of `Scheune` by its id
+- **THEN** the answer is `404`
+
+### Requirement: Private values
+Public answers SHALL NOT contain location, revenue, cost, source, import status or warnings, nor anything about installations the link is not for. The link of one installation SHALL NOT return its id. When a query fails, the answer SHALL NOT contain the original error.
 
 #### Scenario: Database not reachable
 - **WHEN** the database does not answer

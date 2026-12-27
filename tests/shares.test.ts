@@ -91,6 +91,50 @@ describe("public values", () => {
   });
 });
 
+describe("link for all installations", () => {
+  const add = (name: string, extra: Record<string, unknown> = {}) =>
+    t.store.createInstallation({
+      name,
+      enabled: false,
+      source: { type: "local", directory: "/x" },
+      ...extra,
+    });
+
+  test("shows the own plants, also later ones, but no observed ones", async () => {
+    const observed = await add("Nachbar", { observed: true });
+    const created = (await create({ installationId: null })).json();
+    expect(created).toMatchObject({ installationId: null, installation: null });
+    const barn = await add("Scheune");
+    const { token } = created;
+    expect((await visit(token)).json()).toEqual({
+      timezone: Z,
+      plants: [
+        { id, name: "Dach" },
+        { id: barn.id, name: "Scheune" },
+      ],
+    });
+    for (const path of ["live", "power", "yield", "history"]) {
+      expect((await visit(`${token}/plants/${barn.id}/${path}`)).statusCode, path).toBe(200);
+      expect((await visit(`${token}/plants/${observed.id}/${path}`)).statusCode, path).toBe(404);
+      expect((await visit(`${token}/${path}`)).statusCode, path).toBe(404);
+    }
+    expect((await t.api({ url: "/api/shares" })).json()).toHaveLength(1);
+    await t.api({ method: "DELETE", url: `/api/installations/${id}` });
+    expect((await visit(token)).json().plants).toEqual([{ id: barn.id, name: "Scheune" }]);
+    now = DateTime.fromISO("2027-01-01T00:00:00", { zone: Z });
+    expect((await visit(`${token}/plants/${barn.id}/live`)).statusCode).toBe(404);
+  });
+
+  test("only on request, and the link of one plant does not open the others", async () => {
+    expect((await create({ installationId: undefined })).statusCode).toBe(404);
+    expect(shares.list).toEqual([]);
+    const barn = await add("Scheune");
+    const { token } = (await create()).json();
+    for (const plant of [barn.id, id])
+      expect((await visit(`${token}/plants/${plant}/live`)).statusCode).toBe(404);
+  });
+});
+
 describe("expiry and revoking", () => {
   test("valid until the end of the last day", async () => {
     const { token } = (await create()).json();

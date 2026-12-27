@@ -3,10 +3,11 @@
 ## Decisions
 
 - **Several links per installation**, each with an optional name, so that the link of one person can expire or be revoked without the others.
+- **A link for all installations** shows the own ones as they are at the time of the visit, so a new plant appears without a new link. Observed plants belong to somebody else and stay out; they can still get a link of their own. In `shares.json` and the API, `installationId: null` stands for all, and a missing value is refused, so that nobody releases everything by accident.
 - **The expiry is the last valid day** in `TIMEZONE`, checked on every request. A day is what people agree on, and the date in the list means the same as the one in the form. The form suggests 30 days. Unlimited must be asked for: the API refuses a request without `expiresOn`, and `null` stands for unlimited.
 - **Expired links stay in the list** until they are removed, so that the owner sees why somebody asks for a new one. A link cannot be changed afterwards; a new one is quickly made.
 - **The list of all links is on the users page**, because both answer who has access, and the navigation has no room for another entry on a phone.
-- **The link contains a random token of 256 bits** and nothing about the installation. It cannot be guessed, so there is no throttling. The internal id does not appear in public answers.
+- **The link contains a random token of 256 bits** and nothing about the installation. It cannot be guessed, so there is no throttling. The link of one installation does not reveal its id. A link for all needs the ids to tell the plants apart; without a session they open nothing.
 - **The token is stored readable in `shares.json`** (mode 0600, written atomically), unlike passwords, so that a writer can copy the link again later. Only users with `write` get it from the API. It opens nothing but public values. `config.json` keeps its version, so going back to an older image still works.
 - **Own routes under `/api/public/:token`** instead of a third role on the existing routes. They choose what they return, so a new field or route is private until somebody adds it here. The session check lets exactly the routes below this path pass, decided by the matched route.
 - **Public are** the name, current values, power curves, daily yields, months and years, and the values per inverter. **Not public are** location, revenue and cost, source and database addresses, import status, warnings, stored gaps, weather and forecast (they depend on the location) and the comparison (it names other plants).

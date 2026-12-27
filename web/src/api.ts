@@ -128,8 +128,9 @@ export interface Installation {
 /** A public link (see src/shares.ts). */
 export interface Share {
   id: string;
-  installationId: string;
-  installation: string;
+  /** null for all own installations, like the name. */
+  installationId: string | null;
+  installation: string | null;
   token: string;
   name: string;
   createdAt: string;
@@ -138,11 +139,10 @@ export interface Share {
   expired: boolean;
 }
 
-/** An installation as its public link shows it (see src/http/routes/shares.ts). */
-export interface PublicPlantInfo {
-  name: string;
-  timezone: string;
-}
+/** What a public link is for: one installation or a list (see src/http/routes/shares.ts). */
+export type PublicLinkInfo = { timezone: string } & (
+  { name: string; plants?: undefined } | { plants: { id: string; name: string }[] }
+);
 
 export interface DatabaseType {
   type: string;

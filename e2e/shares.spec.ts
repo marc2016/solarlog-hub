@@ -110,3 +110,62 @@ test("the public page shows the values on a phone", async ({ page }) => {
   expect(width).toBeLessThanOrEqual(360);
   expect(api.calls.filter((c) => !c.path.startsWith("/api/public/"))).toEqual([]);
 });
+
+test("a link for all plants from the overview", async ({ page }) => {
+  const api = new FakeApi();
+  const roof = api.addInstallation({ name: "Dach" });
+  api.shares = [api.share(roof, { name: "Oma" })];
+  await api.install(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Freigeben" }).click();
+  const dialog = page.getByRole("dialog", { name: "Alle Anlagen freigeben" });
+  await dialog.getByLabel("Für wen (optional)").fill("Familie");
+  await dialog.getByRole("button", { name: "Link erstellen" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await expect(dialog.getByRole("listitem", { name: "Familie" })).toBeVisible();
+  expect(api.shares.map((s) => s.installationId)).toEqual([roof.id, null]);
+  await page.goto("/users");
+  await expect(page.getByRole("listitem", { name: "Familie" })).toContainText("Alle Anlagen");
+});
+
+test("visitors of a link for all go from the overview to a plant and back", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const api = new FakeApi();
+  const time = new Date().toISOString();
+  const live = (totalPac: number) => ({
+    dataTime: time,
+    lastRecordAt: time,
+    totalPac,
+    totalEday: 10000,
+    inverters: [],
+  });
+  api.publicPlants.token = {
+    "": {
+      timezone: "Europe/Berlin",
+      plants: [
+        { id: "a", name: "Dach" },
+        { id: "b", name: "Scheune" },
+        { id: "c", name: "Garage" },
+      ],
+    },
+    "plants/a/live": live(4000),
+    "plants/b/live": live(2500),
+    "plants/c/live": { dataTime: null, lastRecordAt: null, totalPac: 0, totalEday: 0, inverters: [] },
+    "plants/b/power": { date: todayBerlin(), series: [] },
+    "plants/b/yield": { days: 30, total: [], series: [] },
+    "plants/b/history": { years: [], months: [] },
+  };
+  await api.install(page);
+  await page.goto("/share/token");
+  const total = page.getByRole("region", { name: "Zusammen" });
+  await expect(total).toContainText("6,5");
+  await expect(total).toContainText("2 von 3 Anlagen haben aktuelle Daten.");
+  await expect(page.getByRole("article", { name: "Garage" })).toContainText("Noch keine Daten");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("link", { name: "Scheune" }).click();
+  await expect(page.getByRole("heading", { name: "Scheune" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Aktuell" })).toContainText("2,5");
+  await page.getByRole("link", { name: "Alle Anlagen" }).click();
+  await expect(total).toBeVisible();
+  expect(api.calls.filter((c) => !c.path.startsWith("/api/public/"))).toEqual([]);
+});

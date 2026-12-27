@@ -147,7 +147,10 @@ Benutzer mit Schreibrechten ein neues.
 Soll jemand nur eine Anlage sehen, öffne ihre Seite und klicke auf **Freigeben**. Wähle, wie lange der Link gilt, und
 gib ihm auf Wunsch einen Namen. Er zeigt ohne Anmeldung Name, aktuelle Werte, Leistungskurven, Erträge und
 Wechselrichter dieser Anlage. Standort, Erlös, Zugangsdaten und andere Anlagen bleiben verborgen. Wer den Link kennt,
-kann ihn weitergeben. Mit **Widerrufen** endet er sofort. Die Links aller Anlagen stehen unter **Benutzer**.
+kann ihn weitergeben. Mit **Widerrufen** endet er sofort.
+
+**Freigeben** in der Übersicht erstellt einen Link für alle eigenen Anlagen, auch für später hinzugefügte. Beobachtete
+Anlagen zeigt er nicht. Alle Links stehen unter **Benutzer**.
 
 Der Link beginnt mit der Adresse, unter der du den Hub gerade geöffnet hast. Von außerhalb des Heimnetzes geht er nur,
 wenn der Hub dort erreichbar ist (siehe [Sicherheit](#einstellungen)).

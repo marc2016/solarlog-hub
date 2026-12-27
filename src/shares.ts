@@ -9,10 +9,11 @@ import { isObject, type FieldErrors } from "./config/validation.ts";
 export const SHARES_FILE = "shares.json";
 const SHARES_VERSION = 1;
 
-/** Whoever knows the token may look at the installation. */
+/** Whoever knows the token may look at the installation, or at all own ones. */
 export interface Share {
   id: string;
-  installationId: string;
+  /** null for all own installations. */
+  installationId: string | null;
   token: string;
   /** Tells the owner who the link is for; may be empty. */
   name: string;
@@ -33,7 +34,7 @@ function parseShares(raw: unknown): Share[] {
     if (
       !isObject(s) ||
       typeof s.id !== "string" ||
-      typeof s.installationId !== "string" ||
+      !(s.installationId === null || typeof s.installationId === "string") ||
       typeof s.token !== "string" ||
       s.token.length < 43 || // 256 bits in base64url
       typeof s.name !== "string" ||
@@ -75,7 +76,7 @@ export class ShareStore {
 
   /** `today` is the local day; a link that has already expired is refused. */
   create(
-    installationId: string,
+    installationId: string | null,
     input: { name?: unknown; expiresOn?: unknown },
     today: string,
   ): Promise<Share> {
