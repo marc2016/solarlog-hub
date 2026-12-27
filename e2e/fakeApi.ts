@@ -20,6 +20,17 @@ export interface FakeDatabase {
   secretsSet: string[];
 }
 
+export interface FakeShare {
+  id: string;
+  installationId: string;
+  installation: string;
+  token: string;
+  name: string;
+  createdAt: string;
+  expiresOn: string | null;
+  expired: boolean;
+}
+
 /** A second type with other fields shows that the form follows the description. */
 const DATABASE_TYPES = [
   {
@@ -83,6 +94,10 @@ export class FakeApi {
     alerts: [],
     deliveryErrors: {},
   };
+  /** Public links. */
+  shares: FakeShare[] = [];
+  /** Answers for visitors of a link by token and path below it. */
+  publicPlants: Record<string, Record<string, unknown>> = {};
   notifications: Record<string, unknown> = { email: null, pushover: null };
   /** Hits of the place search. */
   places: Record<string, unknown>[] = [];
@@ -127,6 +142,21 @@ export class FakeApi {
     };
     this.live[inst.id] = { dataTime: null, lastRecordAt: null, totalPac: 0, totalEday: 0, inverters: [] };
     return inst;
+  }
+
+  share(inst: FakeInstallation, extra: Partial<FakeShare> = {}): FakeShare {
+    const n = this.shares.length + 1;
+    return {
+      id: `share-${n}`,
+      installationId: inst.id,
+      installation: inst.name,
+      token: `token-${n}`,
+      name: "",
+      createdAt: new Date().toISOString(),
+      expiresOn: null,
+      expired: false,
+      ...extra,
+    };
   }
 
   count(method: string, path: string): number {
@@ -207,6 +237,23 @@ export class FakeApi {
     if (path === "/api/notifications") return this.notifications;
     if (path === "/api/database-types") return DATABASE_TYPES;
     if (path.startsWith("/api/databases")) return this.handleDatabase(method, path, body);
+    if (path.startsWith("/api/public/")) {
+      const [token, sub = ""] = path.split("/").slice(3) as [string, string?];
+      return this.publicPlants[token]?.[sub];
+    }
+    if (path === "/api/users") return [{ id: "admin", name: "admin", role: "write", builtIn: true }];
+    if (path === "/api/shares") {
+      if (method === "GET") return this.shares;
+      const { installationId, name, expiresOn } = body as FakeShare;
+      const inst = this.installations.find((i) => i.id === installationId)!;
+      const share = this.share(inst, { name, expiresOn });
+      this.shares.push(share);
+      return share;
+    }
+    if (path.startsWith("/api/shares/")) {
+      this.shares = this.shares.filter((s) => s.id !== path.split("/")[3]);
+      return null;
+    }
     if (path === "/api/installations") {
       if (method === "POST") {
         const b = body as FakeInstallation;

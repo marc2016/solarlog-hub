@@ -36,11 +36,11 @@ const formatAxis = (wh: number, top: number) => {
 };
 
 /** Yields of whole years and of months next to those of other years. */
-export function HistorySection({ id, dataVersion }: { id: string; dataVersion: number }) {
+export function HistorySection({ base, dataVersion }: { base: string; dataVersion: number }) {
   const { data, error, loading } = usePolling(
-    () => api<YieldHistory>("GET", `/api/installations/${id}/history`),
+    () => api<YieldHistory>("GET", `${base}/history`),
     10 * 60_000,
-    [id, dataVersion],
+    [base, dataVersion],
   );
   const empty = error ? (
     <Notice kind="error">{error}</Notice>

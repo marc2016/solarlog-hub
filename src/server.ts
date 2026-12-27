@@ -10,6 +10,7 @@ import { registerDatabaseRoutes } from "./http/routes/databases.ts";
 import { registerInstallationRoutes } from "./http/routes/installations.ts";
 import { registerLiveRoutes } from "./http/routes/live.ts";
 import { registerPlaceRoutes } from "./http/routes/places.ts";
+import { registerShareRoutes } from "./http/routes/shares.ts";
 import { registerStatusRoutes } from "./http/routes/status.ts";
 import { registerWeatherRoutes } from "./http/routes/weather.ts";
 import { runImport } from "./import/runImport.ts";
@@ -18,6 +19,7 @@ import { LiveData } from "./live.ts";
 import type { Logger } from "./log.ts";
 import { Places } from "./places.ts";
 import { ReferenceData } from "./reference.ts";
+import { ShareStore } from "./shares.ts";
 import { WeatherData } from "./weather.ts";
 import { WeatherRecorder } from "./weatherRecorder.ts";
 import { UserStore } from "./users.ts";
@@ -42,6 +44,7 @@ export async function startServer(
   const { store, notices } = await openConfig(env.dataDir, processEnv);
   for (const n of notices) logger.info(n);
   const users = await UserStore.open(env.dataDir);
+  const shares = await ShareStore.open(env.dataDir);
   if (!env.adminPassword)
     logger.warn("ADMIN_PASSWORD is not set: the web UI and API are locked. Imports keep running.");
 
@@ -82,6 +85,7 @@ export async function startServer(
         registerDatabaseRoutes(a, { store });
         registerStatusRoutes(a, scheduler);
         registerLiveRoutes(a, store, live, reference);
+        registerShareRoutes(a, { store, shares, live, timezone: env.timezone });
         registerWeatherRoutes(a, { store, live, weather, recorder });
         registerPlaceRoutes(a, new Places());
         registerAlertRoutes(a, { store, monitor });

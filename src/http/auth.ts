@@ -4,7 +4,7 @@ import { ADMIN, ADMIN_NAME, sameName, type Account, type UserStore } from "../us
 
 declare module "fastify" {
   interface FastifyRequest {
-    /** Who is logged in; set for every /api route except the login. */
+    /** Who is logged in; set for every /api route except the login and the public links. */
     account: Account | null;
   }
 }
@@ -113,13 +113,19 @@ export function sameOrigin(request: FastifyRequest): boolean {
   }
 }
 
+const isRead = (method: string) => method === "GET" || method === "HEAD";
 const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
-/** Readers may read everything but the users, and log out. */
+/** Routes for public links. They need no session and check the token of the link themselves. */
+export const PUBLIC_PREFIX = "/api/public";
+/** Only for users with write access, even to read. */
+const WRITERS_ONLY = ["/api/users", "/api/shares"];
+
+/** Readers may read everything but the users and the public links, and log out. */
 function mayRequest(account: Account, method: string, route: string): boolean {
   if (account.role === "write") return true;
   if (route === "/api/logout") return true;
-  return (method === "GET" || method === "HEAD") && !isUnder(route, "/api/users");
+  return isRead(method) && !WRITERS_ONLY.some((prefix) => isUnder(route, prefix));
 }
 
 const NO_PASSWORD_HTML = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solarlog Hub</title>
@@ -146,6 +152,7 @@ export function registerAuth(app: FastifyInstance, auth: Auth, timezone = "Europ
       return reply.code(403).send({ error: "Anfrage von fremder Herkunft abgelehnt" });
     }
     if (path === "/api/login" && request.method === "POST") return;
+    if (isUnder(path, PUBLIC_PREFIX) && isRead(request.method)) return;
     const account = auth.accountOf(request.cookies[SESSION_COOKIE]);
     if (!account) return reply.code(401).send({ error: "Nicht angemeldet" });
     if (!mayRequest(account, request.method, path))

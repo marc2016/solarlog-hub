@@ -142,6 +142,16 @@ Unter **Benutzer** legst du weitere Zugänge mit eigenem Namen und Passwort an:
 Der Benutzer `admin` ist immer da und hat das `ADMIN_PASSWORD`. Hat jemand sein Passwort vergessen, setzt ein
 Benutzer mit Schreibrechten ein neues.
 
+### Öffentliche Links
+
+Soll jemand nur eine Anlage sehen, öffne ihre Seite und klicke auf **Freigeben**. Wähle, wie lange der Link gilt, und
+gib ihm auf Wunsch einen Namen. Er zeigt ohne Anmeldung Name, aktuelle Werte, Leistungskurven, Erträge und
+Wechselrichter dieser Anlage. Standort, Erlös, Zugangsdaten und andere Anlagen bleiben verborgen. Wer den Link kennt,
+kann ihn weitergeben. Mit **Widerrufen** endet er sofort. Die Links aller Anlagen stehen unter **Benutzer**.
+
+Der Link beginnt mit der Adresse, unter der du den Hub gerade geöffnet hast. Von außerhalb des Heimnetzes geht er nur,
+wenn der Hub dort erreichbar ist (siehe [Sicherheit](#einstellungen)).
+
 ### Weitere Compose-Beispiele
 
 | Datei | Wofür |
@@ -158,7 +168,7 @@ bleiben erhalten. Die Schritte von Hand und der Weg zurück stehen in [docs/migr
 
 ## Einstellungen
 
-Anlagen, Datenbanken und Empfänger von Warnungen stehen in `/data/config.json`, Benutzer in `/data/users.json`. Beides wird in der Oberfläche bearbeitet. Nur der
+Anlagen, Datenbanken und Empfänger von Warnungen stehen in `/data/config.json`, Benutzer in `/data/users.json`, öffentliche Links in `/data/shares.json`. Alles wird in der Oberfläche bearbeitet. Nur der
 Dienst selbst wird über Umgebungsvariablen eingestellt:
 
 | Variable | Standard | Bedeutung |
@@ -171,7 +181,7 @@ Dienst selbst wird über Umgebungsvariablen eingestellt:
 | `VERBOSE` | `false` | Ausführliches Protokoll |
 
 **Sicherheit:** `config.json` enthält FTP-Passwörter, Datenbank-Token und die Zugänge für E-Mail und Pushover im Klartext, lesbar nur für den
-Benutzer des Containers. `users.json` enthält Passwörter nur als Hash. Schütze das Volume und seine Sicherungen. Die Oberfläche spricht nur HTTP. Für
+Benutzer des Containers. `users.json` enthält Passwörter nur als Hash, `shares.json` die öffentlichen Links. Schütze das Volume und seine Sicherungen. Die Oberfläche spricht nur HTTP. Für
 den Zugriff von außerhalb des Heimnetzes gehört ein Reverse Proxy mit TLS davor.
 
 ## Datenbanken

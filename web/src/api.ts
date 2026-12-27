@@ -125,6 +125,25 @@ export interface Installation {
   warning?: string;
 }
 
+/** A public link (see src/shares.ts). */
+export interface Share {
+  id: string;
+  installationId: string;
+  installation: string;
+  token: string;
+  name: string;
+  createdAt: string;
+  /** Last valid day, or null for an unlimited link. */
+  expiresOn: string | null;
+  expired: boolean;
+}
+
+/** An installation as its public link shows it (see src/http/routes/shares.ts). */
+export interface PublicPlantInfo {
+  name: string;
+  timezone: string;
+}
+
 export interface DatabaseType {
   type: string;
   label: string;

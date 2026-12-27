@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAccount } from "../account.ts";
-import { api, type User } from "../api.ts";
+import { api, type Share, type User } from "../api.ts";
 import { Notice } from "../components/Field.tsx";
 import { PlusIcon } from "../components/Icons.tsx";
+import { ShareList } from "../components/ShareList.tsx";
 import { ROLE_LABELS } from "../format.ts";
 
 export function Users() {
@@ -60,6 +61,40 @@ export function Users() {
           </tbody>
         </table>
       </div>
+      <PublicLinks />
     </div>
+  );
+}
+
+/** The links of all installations: they give access too. */
+function PublicLinks() {
+  const [shares, setShares] = useState<Share[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<Share[]>("GET", "/api/shares")
+      .then(setShares)
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  return (
+    <section className="card" aria-labelledby="links-title">
+      <h2 id="links-title">Öffentliche Links</h2>
+      {error ? (
+        <Notice kind="error">{error}</Notice>
+      ) : !shares ? (
+        <p className="muted">Lädt …</p>
+      ) : shares.length === 0 ? (
+        <p className="muted">
+          Es gibt keine. Einen Link zu einer Anlage erstellst du auf ihrer Seite mit „Freigeben“.
+        </p>
+      ) : (
+        <ShareList
+          shares={shares}
+          showInstallation
+          onRevoked={(id) => setShares(shares.filter((s) => s.id !== id))}
+        />
+      )}
+    </section>
   );
 }
