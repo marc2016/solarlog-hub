@@ -8,7 +8,8 @@ import { registerDatabaseRoutes } from "../src/http/routes/databases.ts";
 import { registerInstallationRoutes } from "../src/http/routes/installations.ts";
 import { registerStatusRoutes } from "../src/http/routes/status.ts";
 import type { ImportResult } from "../src/import/runImport.ts";
-import { Scheduler, type RunImport } from "../src/import/scheduler.ts";
+import type { RefillResult } from "../src/import/refill.ts";
+import { Scheduler, type RunImport, type RunRefill } from "../src/import/scheduler.ts";
 import { createLogger } from "../src/log.ts";
 import { UserStore } from "../src/users.ts";
 
@@ -18,6 +19,13 @@ export const silentLogger = createLogger(false, { write: () => true } as never);
 export const importResult = (filesRead = 0, pointsWritten = 0): ImportResult => ({
   filesRead,
   databases: [{ id: "db", name: "DB", pointsWritten, lastRecordAt: "2021-03-01T13:00:00.000Z", error: null }],
+});
+
+/** What runRefill returns for one database with 3 days with gaps. */
+export const refillResult = (filledDays = 1): RefillResult => ({
+  filesRead: 2,
+  filesFailed: 0,
+  databases: [{ id: "db", name: "DB", gapDays: 3, filledDays, pointsWritten: 100, error: null }],
 });
 
 export const influxInput = (url: string, extra: Record<string, string> = {}) => ({
@@ -39,10 +47,11 @@ export interface TestApp {
 export async function startTestApp(
   runImport: RunImport,
   extraRoutes?: (app: FastifyInstance, store: ConfigStore) => void,
+  runRefill: RunRefill = async () => refillResult(),
 ): Promise<TestApp> {
   const dataDir = mkdtempSync(join(tmpdir(), "sl-app-"));
   const store = await ConfigStore.create(dataDir);
-  const scheduler = new Scheduler(store, runImport, silentLogger);
+  const scheduler = new Scheduler(store, runImport, runRefill, silentLogger);
   scheduler.start();
   const users = await UserStore.open(dataDir);
   const app = await buildApp({

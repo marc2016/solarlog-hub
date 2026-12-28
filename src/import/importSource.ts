@@ -48,7 +48,7 @@ export async function openImportSource(config: SourceConfig, opts: ImportSourceO
       try {
         const source = await openSource(config);
         return {
-          list: (range) => source.list(range),
+          list: (ranges) => source.list(ranges),
           read: (name) => source.read(name),
           close: () => source.close().finally(release),
         };

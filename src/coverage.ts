@@ -1,4 +1,6 @@
 import { DateTime } from "luxon";
+import type { Database } from "./database/types.ts";
+import { localDay } from "./parse/time.ts";
 
 /** Shorter interruptions are not reported (specs/live-data). */
 const MIN_INTERRUPTION_HOURS = 2;
@@ -14,10 +16,13 @@ export interface DayCounts {
   missing: number;
 }
 
-export interface CoverageRange {
-  /** First and last day, yyyy-MM-dd. */
+/** First and last day, yyyy-MM-dd. */
+export interface DaySpan {
   from: string;
   to: string;
+}
+
+export interface CoverageRange extends DaySpan {
   days: number;
   kind: "missing" | "yieldOnly";
 }
@@ -45,6 +50,27 @@ export interface StoredData {
   hours: DateTime[];
   /** Days with a daily yield, yyyy-MM-dd, oldest first. */
   yieldDays: string[];
+}
+
+/** Reads what `computeCoverage` needs. */
+export async function readStoredData(db: Database, system: string, zone: string): Promise<StoredData> {
+  const [firstRecord, lastRecord, hours, yields] = await Promise.all([
+    db.firstRecord(system),
+    db.lastRecord(system),
+    db.recordedHours(system),
+    db.dailyYield(system, DateTime.fromISO("2000-01-01", { zone })),
+  ]);
+  const yieldDays = [...new Set(yields.map((y) => localDay(y.time, zone)))].sort();
+  return { firstRecord, lastRecord, hours, yieldDays };
+}
+
+/** The days on which something is missing: gaps and days with interruptions. */
+export function gapSpans(coverage: Coverage, zone: string): DaySpan[] {
+  const interrupted = coverage.interruptions.map(({ from }) => {
+    const day = localDay(DateTime.fromISO(from), zone);
+    return { from: day, to: day };
+  });
+  return [...coverage.gaps, ...interrupted];
 }
 
 const noDays = (): DayCounts => ({ days: 0, recorded: 0, interrupted: 0, yieldOnly: 0, missing: 0 });

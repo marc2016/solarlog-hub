@@ -149,8 +149,10 @@ export class FakeApi {
       name: inst.name,
       enabled: inst.enabled,
       running: false,
+      refilling: false,
       lastRun: null,
       lastSuccessAt: null,
+      lastRefill: null,
       nextRunAt: new Date(Date.now() + 300_000).toISOString(),
     };
     this.live[inst.id] = { dataTime: null, lastRecordAt: null, totalPac: 0, totalEday: 0, inverters: [] };

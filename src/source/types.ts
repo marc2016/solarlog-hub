@@ -8,9 +8,9 @@ export interface DayRange {
 export interface Source {
   /**
    * File names (no directory) in the export directory. A source without a directory listing
-   * looks for minute files only within `range`.
+   * looks for minute files only within `ranges`.
    */
-  list(range?: DayRange): Promise<string[]>;
+  list(ranges?: DayRange[]): Promise<string[]>;
   /** Reads one file as ISO-8859-1 text. Rejects with SourceFileError if it cannot be read. */
   read(name: string): Promise<string>;
   close(): Promise<void>;

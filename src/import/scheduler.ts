@@ -1,6 +1,7 @@
 import type { DatabaseConfig, Installation } from "../config/schema.ts";
 import type { ConfigStore } from "../config/store.ts";
 import type { Logger } from "../log.ts";
+import type { RefillResult } from "./refill.ts";
 import type { ImportResult } from "./runImport.ts";
 import type { TargetResult } from "./target.ts";
 
@@ -16,29 +17,43 @@ export interface LastRun {
   databases: TargetResult[];
 }
 
+/** Result of a refill of gaps; `databases` is empty when the source could not be read. */
+export interface LastRefill extends RefillResult {
+  startedAt: string;
+  finishedAt: string;
+  error: string | null;
+}
+
 export interface ImportStatus {
   id: string;
   name: string;
   enabled: boolean;
+  /** An import or a refill is running. */
   running: boolean;
+  refilling: boolean;
   lastRun: LastRun | null;
   lastSuccessAt: string | null;
+  lastRefill: LastRefill | null;
   nextRunAt: string | null;
 }
 
-export type RunImport = (
+type Run<T> = (
   installation: Installation,
   databases: DatabaseConfig[],
   logger: Logger,
   signal: AbortSignal,
-) => Promise<ImportResult>;
+) => Promise<T>;
+export type RunImport = Run<ImportResult>;
+export type RunRefill = Run<RefillResult>;
 
 interface Job {
   installation: Installation;
   timer: NodeJS.Timeout | null;
   running: Promise<void> | null;
+  refilling: boolean;
   lastRun: LastRun | null;
   lastSuccessAt: string | null;
+  lastRefill: LastRefill | null;
   nextRunAt: number | null;
   lastFinishedAt: number | null;
 }
@@ -46,6 +61,12 @@ interface Job {
 export type TriggerResult = "started" | "busy" | "unknown";
 
 const iso = (ms: number) => new Date(ms).toISOString();
+/** The errors of the databases in one text, null when all of them worked. */
+const databaseErrors = (databases: { name: string; error: string | null }[]) =>
+  databases
+    .filter((d) => d.error !== null)
+    .map((d) => `${d.name}: ${d.error}`)
+    .join("; ") || null;
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** One polling loop per installation; see specs/import-scheduling. */
@@ -59,6 +80,7 @@ export class Scheduler {
   constructor(
     private readonly store: ConfigStore,
     private readonly runImport: RunImport,
+    private readonly runRefill: RunRefill,
     private readonly logger: Logger,
   ) {}
 
@@ -98,6 +120,15 @@ export class Scheduler {
     return "started";
   }
 
+  /** Reads the days with gaps again; also works for disabled installations. */
+  refill(id: string): TriggerResult {
+    const job = this.jobs.get(id);
+    if (!job) return "unknown";
+    if (job.running) return "busy";
+    void this.fillGaps(job);
+    return "started";
+  }
+
   /** Resolves when the given installation's running import (if any) has finished. */
   async idle(id: string): Promise<void> {
     await this.jobs.get(id)?.running;
@@ -123,8 +154,10 @@ export class Scheduler {
       installation,
       timer: null,
       running: null,
+      refilling: false,
       lastRun: null,
       lastSuccessAt: null,
+      lastRefill: null,
       nextRunAt: null,
       lastFinishedAt: null,
     };
@@ -170,11 +203,10 @@ export class Scheduler {
     const startedAt = Date.now();
     job.running = (async () => {
       let result: ImportResult = { filesRead: 0, databases: [] };
-      let error: string | null = null;
+      let error: string | null;
       try {
         result = await this.runImport(installation, this.store.databases, log, this.abort.signal);
-        const failed = result.databases.filter((d) => d.error !== null);
-        if (failed.length > 0) error = failed.map((d) => `${d.name}: ${d.error}`).join("; ");
+        error = databaseErrors(result.databases);
       } catch (err) {
         error = errorMessage(err);
       }
@@ -205,14 +237,45 @@ export class Scheduler {
     return job.running;
   }
 
+  private fillGaps(job: Job): Promise<void> {
+    this.clearTimer(job);
+    const installation = job.installation;
+    const log = this.logger.child({ installation: installation.name });
+    const startedAt = iso(Date.now());
+    job.refilling = true;
+    job.running = (async () => {
+      let result: RefillResult = { filesRead: 0, filesFailed: 0, databases: [] };
+      let error: string | null;
+      try {
+        result = await this.runRefill(installation, this.store.databases, log, this.abort.signal);
+        error = databaseErrors(result.databases);
+      } catch (err) {
+        error = errorMessage(err);
+      }
+      if (error !== null) log.error(`Refill failed: ${error}`);
+      else {
+        const days = result.databases.map((d) => `${d.name}: ${d.filledDays} of ${d.gapDays}`).join(", ");
+        log.info(`Refill finished: ${result.filesRead} files read, days with added data in ${days}`);
+      }
+      job.lastRefill = { ...result, startedAt, finishedAt: iso(Date.now()), error };
+      job.refilling = false;
+      job.running = null;
+      // The next import keeps its time; it is due now if that has passed or none has run yet.
+      this.schedule(job, (job.lastFinishedAt ?? 0) + job.installation.intervalSeconds * 1000);
+    })();
+    return job.running;
+  }
+
   private toStatus(job: Job): ImportStatus {
     return {
       id: job.installation.id,
       name: job.installation.name,
       enabled: job.installation.enabled,
       running: Boolean(job.running),
+      refilling: job.refilling,
       lastRun: structuredClone(job.lastRun),
       lastSuccessAt: job.lastSuccessAt,
+      lastRefill: structuredClone(job.lastRefill),
       nextRunAt: job.nextRunAt === null ? null : iso(job.nextRunAt),
     };
   }
