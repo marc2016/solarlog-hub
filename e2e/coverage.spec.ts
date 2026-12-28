@@ -120,3 +120,76 @@ test("the section fits on a phone", async ({ page }) => {
   );
   expect(cut).toBe(0);
 });
+
+test("gaps are refilled and the stored data is reloaded", async ({ page }) => {
+  const api = new FakeApi();
+  const inst = api.addInstallation({ name: "Hausdach" });
+  api.coverage[inst.id] = COVERAGE;
+  const idle = api.status[inst.id] as Record<string, unknown>;
+  api.on(`POST /api/installations/${inst.id}/refill`, async (route) => {
+    const running = { ...idle, running: true, refilling: true };
+    api.status[inst.id] = running;
+    await route.fulfill({ status: 202, json: running });
+  });
+  await api.install(page);
+  await page.goto(`/installations/${inst.id}`);
+  const section = page.getByRole("region", { name: "Datenbestand" });
+  await section.getByRole("button", { name: "Lücken nachladen" }).click();
+  await expect(section.getByRole("button", { name: "Lücken werden geladen" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Jetzt importieren" })).toBeDisabled();
+
+  api.coverage[inst.id] = { ...COVERAGE, gaps: COVERAGE.gaps.slice(0, 1) };
+  api.status[inst.id] = {
+    ...idle,
+    lastRefill: {
+      startedAt: "2024-08-01T10:00:00Z",
+      finishedAt: "2024-08-01T10:01:00Z",
+      error: null,
+      filesRead: 36,
+      filesFailed: 1,
+      databases: [
+        { id: "db-1", name: "InfluxDB", gapDays: 66, filledDays: 34, pointsWritten: 9000, error: null },
+      ],
+    },
+  };
+  await expect(section).toContainText("An 34 von 66 Tagen mit Lücken wurden Daten ergänzt.");
+  await expect(section).toContainText("1 Datei konnte nicht gelesen werden.");
+  await expect(section.getByRole("row", { name: "02.05.2024 – 04.05.2024" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Lücken nachladen" })).toBeEnabled();
+});
+
+test("a failed refill shows why", async ({ page }) => {
+  const api = new FakeApi();
+  const inst = api.addInstallation({ name: "Hausdach" });
+  api.coverage[inst.id] = COVERAGE;
+  Object.assign(api.status[inst.id] as object, {
+    lastRefill: {
+      startedAt: "2024-08-01T10:00:00Z",
+      finishedAt: "2024-08-01T10:01:00Z",
+      error: "connect ECONNREFUSED",
+      filesRead: 0,
+      filesFailed: 0,
+      databases: [],
+    },
+  });
+  await api.install(page);
+  await page.goto(`/installations/${inst.id}`);
+  await expect(page.getByRole("region", { name: "Datenbestand" })).toContainText("connect ECONNREFUSED");
+});
+
+test("no refill without gaps or write access", async ({ page }) => {
+  const api = new FakeApi();
+  const [full, gaps] = ["Hausdach", "Scheune"].map((name) => api.addInstallation({ name }));
+  api.coverage[full!.id] = { ...COVERAGE, gaps: [], interruptions: [] };
+  api.coverage[gaps!.id] = COVERAGE;
+  await api.install(page);
+  const button = page.getByRole("button", { name: "Lücken nachladen" });
+  const section = page.getByRole("region", { name: "Datenbestand" });
+  await page.goto(`/installations/${full!.id}`);
+  await expect(section).toContainText("01.03.2024");
+  await expect(button).toHaveCount(0);
+  api.user = { name: "gast", role: "read" };
+  await page.goto(`/installations/${gaps!.id}`);
+  await expect(section).toContainText("02.05.2024");
+  await expect(button).toHaveCount(0);
+});

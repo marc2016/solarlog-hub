@@ -109,14 +109,23 @@ describe("HttpSource", () => {
 
   test("finds minute files by date and stops after a month without one", async () => {
     site.files.set("min240620.js", "x").set("min240520.js", "x").set("min240101.js", "x");
-    const names = await new HttpSource(site.url).list({ from: "2000-01-01", to: "2024-06-21" });
+    const names = await new HttpSource(site.url).list([{ from: "2000-01-01", to: "2024-06-21" }]);
     expect(names).toEqual(["base_vars.js", "min240620.js", "min240520.js"]);
     expect(site.requests).toHaveLength(4 + 33 + 31);
   });
 
   test("looks only at the days since the last import", async () => {
-    await new HttpSource(site.url).list({ from: "2024-02-29", to: "2024-03-01" });
+    await new HttpSource(site.url).list([{ from: "2024-02-29", to: "2024-03-01" }]);
     expect(site.requests.slice(4)).toEqual(["min240301.js", "min240229.js"]);
+  });
+
+  test("an older gap is looked for even after a long one without files", async () => {
+    site.files.set("min240101.js", "x");
+    const names = await new HttpSource(site.url).list([
+      { from: "2024-01-01", to: "2024-01-01" },
+      { from: "2024-04-01", to: "2024-05-10" },
+    ]);
+    expect(names).toContain("min240101.js");
   });
 
   test("a web page instead of 404 counts as missing", async () => {

@@ -69,7 +69,8 @@ export function InstallationDetail() {
 
   // While an import runs, poll the status quickly; when it ends, reload the data.
   const running = status.data?.running ?? false;
-  const { refresh: refreshStatus } = status;
+  const importing = running && !status.data?.refilling;
+  const { refresh: refreshStatus, setData: setStatus } = status;
   useEffect(() => {
     if (!running) return;
     const t = window.setInterval(() => void refreshStatus(), 1500);
@@ -121,7 +122,7 @@ export function InstallationDetail() {
                 onClick={() => void importNow()}
                 disabled={running}
               >
-                <RefreshIcon spinning={running} /> {running ? "Import läuft …" : "Jetzt importieren"}
+                <RefreshIcon spinning={importing} /> {importing ? "Import läuft …" : "Jetzt importieren"}
               </button>
               <ShareButton installation={inst} />
               <Link to={`/installations/${id}/edit`} className="btn">
@@ -221,7 +222,7 @@ export function InstallationDetail() {
       <YieldSection base={base} dataVersion={dataVersion} />
       <HistorySection key={id} base={base} dataVersion={dataVersion} />
       {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}
-      <CoverageSection id={id} dataVersion={dataVersion} />
+      <CoverageSection id={id} dataVersion={dataVersion} status={st} onStarted={setStatus} />
 
       {lv && <InverterSection live={lv} />}
     </div>

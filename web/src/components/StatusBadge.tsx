@@ -7,7 +7,7 @@ export function StatusBadge({ status }: { status: ImportStatus | undefined }) {
   if (status.running)
     return (
       <span className="badge badge-running">
-        <RefreshIcon spinning /> Import läuft
+        <RefreshIcon spinning /> {status.refilling ? "Lädt Lücken nach" : "Import läuft"}
       </span>
     );
   if (status.lastRun?.result === "error")

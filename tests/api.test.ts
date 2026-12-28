@@ -196,6 +196,21 @@ describe("status and manual import", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  test("refill: 202, 404, and 409 during an import", async () => {
+    const payload = { ...ftpInstallation, enabled: false };
+    const { id } = (await t.api({ method: "POST", url: "/api/installations", payload })).json();
+    const post = (path: string) => t.api({ method: "POST", url: `/api/installations/${path}` });
+    expect((await post("nope/refill")).statusCode).toBe(404);
+    const started = await post(`${id}/refill`);
+    expect(started.statusCode).toBe(202);
+    expect(started.json()).toMatchObject({ running: true, refilling: true });
+    await t.scheduler.idle(id);
+    const status = (await t.api({ url: `/api/installations/${id}/status` })).json();
+    expect(status.lastRefill.databases[0]).toMatchObject({ gapDays: 3, filledDays: 1 });
+    await post(`${id}/import`);
+    expect((await post(`${id}/refill`)).statusCode).toBe(409);
+  });
+
   test("202, 409 and status shape", async () => {
     const { id } = (
       await t.api({

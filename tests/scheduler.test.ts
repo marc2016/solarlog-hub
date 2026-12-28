@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Installation } from "../src/config/schema.ts";
 import { ConfigStore } from "../src/config/store.ts";
+import type { RefillResult } from "../src/import/refill.ts";
 import type { ImportResult } from "../src/import/runImport.ts";
 import { Scheduler, type RunImport } from "../src/import/scheduler.ts";
 import { createLogger } from "../src/log.ts";
-import { importResult } from "./appHelpers.ts";
+import { importResult, refillResult } from "./appHelpers.ts";
 
 const logger = createLogger(false, { write: () => true } as never);
 const local = (name: string, extra: Partial<Installation> = {}) => ({
@@ -44,13 +45,16 @@ describe("Scheduler", () => {
   let store: ConfigStore;
   let fake: ReturnType<typeof fakeImport>;
   let scheduler: Scheduler;
+  let refills: { resolve: (r: RefillResult) => void; reject: (e: Error) => void }[];
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(new Date("2024-06-01T12:00:00Z"));
     store = await ConfigStore.create(mkdtempSync(join(tmpdir(), "sl-sched-")));
     fake = fakeImport();
-    scheduler = new Scheduler(store, fake.run, logger);
+    refills = [];
+    const runRefill = () => new Promise<RefillResult>((resolve, reject) => refills.push({ resolve, reject }));
+    scheduler = new Scheduler(store, fake.run, runRefill, logger);
   });
   afterEach(async () => {
     vi.useRealTimers();
@@ -210,6 +214,59 @@ describe("Scheduler", () => {
     fake.calls[2]!.resolve();
     await settle();
     expect(scheduler.status(d.id)).toMatchObject({ lastRun: { result: "success" }, nextRunAt: null });
+  });
+
+  test("a refill never overlaps with an import and leaves the import's result and time alone", async () => {
+    const a = await store.createInstallation(local("Dach"));
+    scheduler.start();
+    expect(scheduler.refill(a.id)).toBe("busy");
+    expect(scheduler.refill("nope")).toBe("unknown");
+    fake.calls[0]!.resolve();
+    await settle();
+    const before = scheduler.status(a.id)!;
+    expect(before).toMatchObject({ refilling: false, lastRefill: null });
+
+    expect(scheduler.refill(a.id)).toBe("started");
+    expect(scheduler.trigger(a.id)).toBe("busy");
+    expect(scheduler.status(a.id)).toMatchObject({ running: true, refilling: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    refills[0]!.reject(new Error("connect ECONNREFUSED"));
+    await settle();
+    expect(scheduler.status(a.id)).toEqual({
+      ...before,
+      lastRefill: {
+        startedAt: "2024-06-01T12:00:00.000Z",
+        finishedAt: "2024-06-01T12:01:00.000Z",
+        error: "connect ECONNREFUSED",
+        filesRead: 0,
+        filesFailed: 0,
+        databases: [],
+      },
+    });
+  });
+
+  test("an import that came due during a refill starts right after it", async () => {
+    const a = await store.createInstallation(local("Dach"));
+    scheduler.start();
+    fake.calls[0]!.resolve();
+    await settle();
+    scheduler.refill(a.id);
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(fake.calls).toHaveLength(1);
+    refills[0]!.resolve(refillResult());
+    await settle();
+    expect(fake.calls).toHaveLength(2);
+    expect(scheduler.status(a.id)!.lastRefill).toMatchObject({ error: null, ...refillResult() });
+  });
+
+  test("a disabled installation can be refilled and is still not polled", async () => {
+    const a = await store.createInstallation(local("Dach", { enabled: false }));
+    scheduler.start();
+    expect(scheduler.refill(a.id)).toBe("started");
+    refills[0]!.resolve(refillResult());
+    await settle();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(fake.calls).toHaveLength(0);
   });
 
   test("allStatus lists every installation", async () => {

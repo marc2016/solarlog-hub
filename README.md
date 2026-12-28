@@ -52,6 +52,7 @@ meist mit 20 cm je Bildpunkt. Für Bremen, Schleswig-Holstein und Orte außerhal
 und die Frage nach dem Bundesland schickt der Hub an [Nominatim](https://nominatim.org/), den Suchdienst von OpenStreetMap.
 
 Der **Datenbestand** zeigt, seit wann Daten gespeichert sind und welche Tage fehlen. Nächte zählen nicht als Lücke.
+**Lücken nachladen** liest die Dateien der Tage mit Lücken noch einmal, sofern sie noch auf dem FTP-Server liegen.
 Alle Anlagen im Vergleich stehen unter **Datenbestand** in der Übersicht.
 
 **Schnellsuche:** Die Lupe oben auf jeder Seite, die Taste `/` oder Strg+K öffnet die Suche. Ein paar Buchstaben des

@@ -18,11 +18,15 @@ export class HttpSource implements Source {
     private readonly timeoutMs = 30_000,
   ) {}
 
-  async list(range?: DayRange): Promise<string[]> {
+  async list(ranges: DayRange[] = []): Promise<string[]> {
     const found: string[] = [];
     for (const name of FIXED_FILES) if (await this.exists(name)) found.push(name);
-    if (!range) return found;
+    for (const range of ranges) found.push(...(await this.minuteFiles(range)));
+    return found;
+  }
 
+  private async minuteFiles(range: DayRange): Promise<string[]> {
+    const found: string[] = [];
     // Newest first: how far back a device keeps minute files is unknown.
     let missing = 0;
     let day = DateTime.fromISO(range.to, { zone: "utc" });

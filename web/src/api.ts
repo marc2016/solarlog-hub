@@ -186,13 +186,33 @@ export interface LastRun {
   databases: DatabaseResult[];
 }
 
+/** Result of reading the days with gaps again (see src/import/refill.ts). */
+export interface LastRefill {
+  startedAt: string;
+  finishedAt: string;
+  error: string | null;
+  filesRead: number;
+  filesFailed: number;
+  databases: {
+    id: string;
+    name: string;
+    gapDays: number;
+    filledDays: number;
+    pointsWritten: number;
+    error: string | null;
+  }[];
+}
+
 export interface ImportStatus {
   id: string;
   name: string;
   enabled: boolean;
+  /** An import or a refill is running. */
   running: boolean;
+  refilling: boolean;
   lastRun: LastRun | null;
   lastSuccessAt: string | null;
+  lastRefill: LastRefill | null;
   nextRunAt: string | null;
 }
 
