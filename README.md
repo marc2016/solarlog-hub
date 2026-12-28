@@ -56,6 +56,11 @@ und die Frage nach dem Bundesland schickt der Hub an [Nominatim](https://nominat
 Der **Datenbestand** zeigt, seit wann Daten gespeichert sind und welche Tage fehlen. Nächte zählen nicht als Lücke.
 Alle Anlagen im Vergleich stehen unter **Datenbestand** in der Übersicht.
 
+**Erträge exportieren:** Unten auf der Anlagenseite lädst du Tages-, Monats- oder Jahreswerte als CSV-Datei herunter, etwa
+für Abrechnung oder Steuer. Excel und LibreOffice öffnen sie mit deutschen Einstellungen direkt. Fehlen Tage, bleibt
+der Ertrag leer, und Monate und Jahre nennen die Zahl der gespeicherten Tage. Der Erlös rechnet für alle Jahre mit der
+heute eingetragenen Vergütung.
+
 **Schnellsuche:** Die Lupe oben auf jeder Seite, die Taste `/` oder Strg+K öffnet die Suche. Ein paar Buchstaben des
 Namens und Enter führen zur Anlage.
 

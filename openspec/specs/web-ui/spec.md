@@ -382,6 +382,17 @@ The installation page SHALL show the DC power and the voltage per string of a da
 - **WHEN** no string values are stored for the selected day
 - **THEN** a text says so instead of empty charts
 
+### Requirement: Download of yields
+The installation page SHALL offer users of every role to download the yields as CSV, with a choice of daily, monthly or yearly values and of all years or one with data. Without stored yields it SHALL say so instead. A failed download SHALL show the error and SHALL save no file.
+
+#### Scenario: Daily values of a year
+- **WHEN** the user chooses "Tageswerte" and "2025" and clicks "CSV herunterladen"
+- **THEN** the browser saves the file with the daily values of 2025
+
+#### Scenario: Database not reachable
+- **WHEN** the query fails
+- **THEN** the page shows the message and no file is saved
+
 ### Requirement: Sums in the overview
 With at least two own installations, the overview SHALL show above them the sum of their current power, and of their yield for today, the current month and the current year. Below each yield it SHALL show the revenue when at least one installation has a feed-in tariff, and SHALL say how many installations it covers when these are not all. It SHALL name installations without values of today and those that could not be read.
 
