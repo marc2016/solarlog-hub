@@ -1,6 +1,9 @@
-import { api, type Coverage, type DayCounts } from "../api.ts";
+import { useState } from "react";
+import { useCanWrite } from "../account.ts";
+import { api, type Coverage, type DayCounts, type ImportStatus, type LastRefill } from "../api.ts";
 import {
   formatDate,
+  formatDateTime,
   formatDayOf,
   formatDays,
   formatDayShare,
@@ -10,6 +13,7 @@ import {
 } from "../format.ts";
 import { usePolling } from "../hooks.ts";
 import { Notice } from "./Field.tsx";
+import { RefreshIcon } from "./Icons.tsx";
 
 const SHOWN = 8;
 const MAX_LISTED = 200;
@@ -39,15 +43,53 @@ function describe(m: DayCounts): string {
 }
 
 /** Since when data is stored, and what is missing. */
-export function CoverageSection({ id, dataVersion }: { id: string; dataVersion: number }) {
+export function CoverageSection(props: {
+  id: string;
+  dataVersion: number;
+  status: ImportStatus | undefined;
+  /** Gets the status right after a refill was started. */
+  onStarted: (status: ImportStatus) => void;
+}) {
+  const { id, dataVersion, status, onStarted } = props;
+  const canWrite = useCanWrite();
+  const [startError, setStartError] = useState<string | null>(null);
   const { data, error, loading } = usePolling(
     () => api<Coverage>("GET", `/api/installations/${id}/coverage`),
     30 * 60_000,
     [id, dataVersion],
   );
+  const refill = async () => {
+    setStartError(null);
+    try {
+      onStarted(await api<ImportStatus>("POST", `/api/installations/${id}/refill`));
+    } catch (err) {
+      setStartError((err as Error).message);
+    }
+  };
+  const refilling = status?.refilling ?? false;
+  const hasGaps = data !== undefined && (data.gaps.length > 0 || data.interruptions.length > 0);
   return (
     <section className="card" aria-labelledby="coverage-title">
-      <h2 id="coverage-title">Datenbestand</h2>
+      <div className="chart-head">
+        <h2 id="coverage-title">Datenbestand</h2>
+        {canWrite && (hasGaps || refilling) && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void refill()}
+            disabled={status?.running ?? true}
+            title="Liest die Dateien der Tage mit Lücken noch einmal, sofern es sie noch gibt"
+          >
+            <RefreshIcon spinning={refilling} /> {refilling ? "Lücken werden geladen …" : "Lücken nachladen"}
+          </button>
+        )}
+      </div>
+      {startError && (
+        <div className="coverage-result">
+          <Notice kind="error">{startError}</Notice>
+        </div>
+      )}
+      {!startError && !refilling && status?.lastRefill && <RefillResult refill={status.lastRefill} />}
       {error ? (
         <Notice kind="error">{error}</Notice>
       ) : !data || data.since === null ? (
@@ -57,6 +99,44 @@ export function CoverageSection({ id, dataVersion }: { id: string; dataVersion: 
       )}
     </section>
   );
+}
+
+function RefillResult({ refill: r }: { refill: LastRefill }) {
+  const lines =
+    r.databases.length === 0
+      ? [r.error ?? ""]
+      : r.databases.map((d) => (r.databases.length > 1 ? `${d.name}: ` : "") + describeRefill(d));
+  if (r.filesFailed > 0)
+    lines.push(
+      r.filesFailed === 1
+        ? "1 Datei konnte nicht gelesen werden."
+        : `${formatNumber(r.filesFailed)} Dateien konnten nicht gelesen werden.`,
+    );
+  const kind = r.error !== null ? "error" : r.filesFailed > 0 ? "warn" : "ok";
+  return (
+    <div className="coverage-result">
+      <Notice kind={kind}>
+        <div>
+          {r.error === null ? "Lücken nachgeladen" : "Nachladen fehlgeschlagen"} (
+          {formatDateTime(r.finishedAt)})
+          {lines.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+        </div>
+      </Notice>
+    </div>
+  );
+}
+
+function describeRefill(d: LastRefill["databases"][number]): string {
+  if (d.error !== null) return d.error;
+  if (d.gapDays === 0) return "Es gab keine Lücken.";
+  if (d.filledDays === 0)
+    return d.gapDays === 1
+      ? "Für den Tag mit Lücken gibt es keine weiteren Daten."
+      : `Für die ${formatNumber(d.gapDays)} Tage mit Lücken gibt es keine weiteren Daten.`;
+  if (d.gapDays === 1) return "Am Tag mit Lücken wurden Daten ergänzt.";
+  return `An ${formatNumber(d.filledDays)} von ${formatNumber(d.gapDays)} Tagen mit Lücken wurden Daten ergänzt.`;
 }
 
 function Content({ coverage: c }: { coverage: Coverage }) {
