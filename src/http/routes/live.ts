@@ -1,11 +1,15 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ConfigStore } from "../../config/store.ts";
 import { compare } from "../../comparison.ts";
+import { exportFileName, isExportPeriod, yieldsCsv } from "../../export.ts";
 import { yieldHistory } from "../../history.ts";
 import { liveDatabase, type LiveData } from "../../live.ts";
 import type { ReferenceData } from "../../reference.ts";
 import { computeRevenue } from "../../revenue.ts";
 import { computeTotals } from "../../totals.ts";
+
+/** RFC 8187 does not allow these, but encodeURIComponent keeps them. */
+const percent = (c: string) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`;
 
 type Req = { Params: { id: string }; Querystring: Record<string, string | undefined> };
 
@@ -91,6 +95,27 @@ export function registerLiveRoutes(
     try {
       const yields = await live.allYields(ctx.database, ctx.system);
       return yieldHistory(yields, live.dayBounds(undefined)!.date);
+    } catch (err) {
+      return upstream(reply, err);
+    }
+  });
+
+  /** Yields as a CSV file, per day, month or year. */
+  app.get<Req>("/api/installations/:id/export", async (request, reply) => {
+    const { period, year } = request.query;
+    if (!isExportPeriod(period))
+      return reply.code(400).send({ error: "period muss day, month oder year sein" });
+    if (year !== undefined && !/^\d{4}$/.test(year))
+      return reply.code(400).send({ error: "Ungültiges Jahr, erwartet JJJJ" });
+    const ctx = context(request.params.id, reply);
+    if (!ctx) return reply;
+    try {
+      const csv = yieldsCsv(await live.allInverterYields(ctx.database, ctx.system), period, year, ctx.plant);
+      const name = encodeURIComponent(exportFileName(ctx.system, period, year)).replace(/['()*]/g, percent);
+      return await reply
+        .type("text/csv; charset=utf-8")
+        .header("content-disposition", `attachment; filename*=UTF-8''${name}`)
+        .send(csv);
     } catch (err) {
       return upstream(reply, err);
     }
