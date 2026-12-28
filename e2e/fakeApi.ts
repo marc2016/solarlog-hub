@@ -86,6 +86,14 @@ export class FakeApi {
   yieldData: Record<string, unknown> = {};
   history: Record<string, unknown> = {};
   revenue: Record<string, unknown> = {};
+  totals: Record<string, unknown> = {
+    installations: 0,
+    power: 0,
+    energy: { today: 0, month: 0, year: 0 },
+    revenue: null,
+    withoutToday: [],
+    failed: [],
+  };
   comparison: Record<string, unknown> = {};
   coverage: Record<string, unknown> = {};
   weather: Record<string, unknown> = {};
@@ -235,6 +243,7 @@ export class FakeApi {
     if (path === "/api/session") return { authenticated: true, timezone: "Europe/Berlin", user: this.user };
     if (path === "/api/logout") return null;
     if (path === "/api/status") return this.status;
+    if (path === "/api/totals") return this.totals;
     if (path === "/api/alerts") return this.alerts;
     if (path === "/api/notifications") return this.notifications;
     if (path === "/api/database-types") return DATABASE_TYPES;

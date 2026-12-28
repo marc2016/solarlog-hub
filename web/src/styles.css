@@ -548,6 +548,10 @@ legend {
 .stats-4 {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
+.totals-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+}
 .payback {
   display: grid;
   gap: 0.4rem;

@@ -4,6 +4,7 @@ import { api, type Database, type ImportStatus, type Installation, type LiveValu
 import { Notice } from "../components/Field.tsx";
 import { AlertIcon, PlusIcon } from "../components/Icons.tsx";
 import { OverviewCharts } from "../components/OverviewCharts.tsx";
+import { OverviewTotals } from "../components/OverviewTotals.tsx";
 import { ShareButton } from "../components/ShareButton.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import {
@@ -63,6 +64,14 @@ export function Overview() {
   const databaseOk = data.databases.some((d) => d.enabled);
   const own = data.installations.filter((i) => !i.observed);
   const observed = data.installations.filter((i) => i.observed);
+  // Changes when an import stored new values, and at midnight.
+  const dataVersion = [
+    todayIso(),
+    ...own.map(({ id }) => {
+      const live = data.live[id];
+      return `${id} ${live && !("error" in live) ? live.lastRecordAt : ""}`;
+    }),
+  ].join();
   const cards = (installations: Installation[]) => (
     <div className="grid-cards">
       {installations.map((inst) => (
@@ -131,6 +140,7 @@ export function Overview() {
         </section>
       )}
 
+      {databaseOk && own.length > 1 && <OverviewTotals dataVersion={dataVersion} />}
       {own.length > 0 && cards(own)}
       {observed.length > 0 && (
         <section className="stack" aria-labelledby="observed-title">
