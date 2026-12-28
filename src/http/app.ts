@@ -69,6 +69,9 @@ export async function buildApp(
   app.setNotFoundHandler((request, reply) => {
     const path = request.url.split("?")[0]!;
     if (path === "/api" || path.startsWith("/api/")) return reply.code(404).send({ error: "Nicht gefunden" });
+    if (path.startsWith("/share/"))
+      // The address of a public link is its key: neither pass it on nor list it.
+      reply.header("referrer-policy", "no-referrer").header("x-robots-tag", "noindex, nofollow");
     if (hasUi && request.method === "GET")
       return reply.type("text/html; charset=utf-8").sendFile("index.html");
     return reply.code(404).send({ error: "Nicht gefunden" });

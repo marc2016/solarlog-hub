@@ -4,6 +4,7 @@ import { api, type Database, type ImportStatus, type Installation, type LiveValu
 import { Notice } from "../components/Field.tsx";
 import { AlertIcon, PlusIcon } from "../components/Icons.tsx";
 import { OverviewCharts } from "../components/OverviewCharts.tsx";
+import { ShareButton } from "../components/ShareButton.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import {
   formatDateTime,
@@ -93,6 +94,7 @@ export function Overview() {
               Datenbestand
             </Link>
           )}
+          {canWrite && own.length > 0 && <ShareButton installation={null} />}
           {canWrite && (
             <Link to="/installations/new" className="btn btn-primary">
               <PlusIcon /> Anlage hinzufügen
