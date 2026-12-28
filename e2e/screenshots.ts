@@ -256,6 +256,7 @@ test("warnings", async ({ page }) => {
   api.notifications = {
     email: {
       enabled: true,
+      monthlyReport: true,
       host: "smtp.example.org",
       port: 587,
       security: "starttls",

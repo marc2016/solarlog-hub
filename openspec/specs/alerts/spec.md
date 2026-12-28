@@ -92,3 +92,10 @@ An enabled channel SHALL be complete. The password, the token and the user key S
 #### Scenario: No recipients
 - **WHEN** no channel is set up and an inverter fails
 - **THEN** the warning is listed and nothing is sent
+
+### Requirement: Ended warnings are kept
+The service SHALL keep each warning that has ended, with its start and end, for at least the current and the previous month, also across restarts. The ones of a removed installation SHALL be dropped.
+
+#### Scenario: Repaired inverter
+- **WHEN** a warning ended two weeks ago and its end was delivered
+- **THEN** the monthly report can still name it

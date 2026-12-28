@@ -51,8 +51,9 @@ export function upgradeConfig(raw: Record<string, unknown>, notices: string[]): 
   // version 5 the site of a plant,
   // version 6 the recipients of warnings and the warning settings of a plant,
   // version 7 a location without angles and the names of the stored weather,
-  // version 8 several roofs.
-  if (typeof raw.version === "number" && [2, 3, 4, 5, 6, 7].includes(raw.version))
+  // version 8 several roofs,
+  // version 9 the monthly report.
+  if (typeof raw.version === "number" && [2, 3, 4, 5, 6, 7, 8].includes(raw.version))
     return parseStoredConfig({ ...raw, version: CONFIG_VERSION });
   throw new Error(`unsupported config version ${JSON.stringify(raw.version)}`);
 }
