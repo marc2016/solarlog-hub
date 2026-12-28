@@ -1302,3 +1302,14 @@ details summary {
   align-items: end;
   justify-content: flex-end;
 }
+
+.export-form {
+  display: grid;
+  gap: 12px;
+}
+.export-form > .btn {
+  justify-self: start;
+}
+.export-form > p {
+  margin: 0;
+}
