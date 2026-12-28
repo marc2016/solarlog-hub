@@ -1,5 +1,5 @@
 import type { DateTime } from "luxon";
-import { MEASUREMENT_DAY, MEASUREMENT_MIN } from "../../model.ts";
+import { MEASUREMENT_DAY, MEASUREMENT_MIN, MEASUREMENT_STRINGS } from "../../model.ts";
 
 /** Escapes a value for use inside a Flux string literal. */
 export function fluxString(value: string): string {
@@ -47,6 +47,22 @@ export const powerQuery = (bucket: string, system: string, start: DateTime, stop
   |> filter(fn: (r) => r._field == "Pac")
   |> aggregateWindow(every: 10m, fn: mean, createEmpty: false, timeSrc: "_start")
   |> keep(columns: ["_time", "_value", "inverter", "group"])`;
+
+const stringRange = (bucket: string, system: string, start: DateTime, stop: DateTime) =>
+  from(bucket, `start: ${utc(start)}, stop: ${utc(stop)}`, MEASUREMENT_STRINGS, system);
+
+export const stringsQuery = (bucket: string, system: string, start: DateTime, stop: DateTime) =>
+  `${stringRange(bucket, system, start, stop)}
+  |> filter(fn: (r) => r._field == "Pdc" or r._field == "Udc")
+  |> aggregateWindow(every: 10m, fn: mean, createEmpty: false, timeSrc: "_start")
+  |> keep(columns: ["_time", "_field", "_value", "inverter", "group", "string"])`;
+
+/** Windows start at midnight UTC without the offset. */
+export const dailyStringPowerQuery = (bucket: string, system: string, start: DateTime, stop: DateTime) =>
+  `${stringRange(bucket, system, start, stop)}
+  |> filter(fn: (r) => r._field == "Pdc")
+  |> aggregateWindow(every: 1d, offset: ${(start.toMillis() / 60_000) % 1440}m, fn: mean, createEmpty: false, timeSrc: "_start")
+  |> keep(columns: ["_time", "_value", "inverter", "group", "string"])`;
 
 export const dailyYieldQuery = (bucket: string, system: string, start: DateTime) =>
   `${from(bucket, `start: ${utc(start)}`, MEASUREMENT_DAY, system)}

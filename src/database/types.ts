@@ -46,6 +46,10 @@ export interface Database {
   latest(system: string, since: DateTime): Promise<LatestRow[]>;
   /** Mean power per inverter in 10-minute windows, timed by the start of the window. */
   power(system: string, start: DateTime, stop: DateTime): Promise<ValueRow[]>;
+  /** Mean DC power and voltage per string in 10-minute windows, timed by the start of the window. */
+  strings(system: string, start: DateTime, stop: DateTime): Promise<StringRow[]>;
+  /** Mean DC power per string in windows of 24 hours from `start` on, timed by the start of the window. */
+  dailyStringPower(system: string, start: DateTime, stop: DateTime): Promise<StringValueRow[]>;
   /** Daily yields per inverter since `start`, timed at local midnight. */
   dailyYield(system: string, start: DateTime): Promise<ValueRow[]>;
   close(): Promise<void>;
@@ -55,6 +59,9 @@ export interface InverterKey {
   inverter: string;
   group: string;
 }
+export interface StringKey extends InverterKey {
+  string: string;
+}
 export interface LatestRow extends InverterKey {
   time: DateTime;
   pac: number;
@@ -62,6 +69,15 @@ export interface LatestRow extends InverterKey {
   temperature: number;
 }
 export interface ValueRow extends InverterKey {
+  time: DateTime;
+  value: number;
+}
+export interface StringRow extends StringKey {
+  time: DateTime;
+  pdc: number;
+  udc: number;
+}
+export interface StringValueRow extends StringKey {
   time: DateTime;
   value: number;
 }

@@ -49,6 +49,22 @@ function addPlant(api: FakeApi, name: string, host: string, inverters: { group: 
     })),
   };
   api.power[`${inst.id}|${DAY}`] = { date: DAY, series };
+  // Two strings per inverter; a chimney shades the last one in the morning.
+  api.strings[inst.id] = {
+    date: DAY,
+    series: series.flatMap((s, i) =>
+      [0.56, 0.44].map((share, k) => ({
+        inverter: s.inverter,
+        group: s.group,
+        string: `String ${k + 1}`,
+        points: s.points.map(([t, w], n) => {
+          const shaded = i === series.length - 1 && k === 1 && n > 12 && n < 24;
+          const voltage = w === 0 ? 0 : (k === 0 ? 540 : 430) - i * 25 - w / 150 + 6 * Math.sin(n * 0.7);
+          return [t, w * share * 1.04 * (shaded ? 0.45 : 1), voltage * (shaded ? 0.86 : 1)];
+        }),
+      })),
+    ),
+  };
   api.yieldData[inst.id] = {
     days: 30,
     total: Array.from({ length: 30 }, (_, i) => {

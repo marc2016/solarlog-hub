@@ -141,6 +141,17 @@ The coverage SHALL list the times within a day, between its first and last recor
 - **WHEN** 5 May 2024 is the only day of 2024 without a yield
 - **THEN** May 2024 is `partial` and 2024 is `complete` with 365 of 366 days
 
+### Requirement: Curves per string
+`GET /api/installations/:id/strings?date=YYYY-MM-DD` SHALL return DC power (`Pdc`) and voltage (`Udc`) from `solarlog_min_strings` per inverter and string for that local day in `TIMEZONE`, aggregated as means over 10-minute windows. Without `date`, it SHALL return today's series. An invalid date SHALL return `400`.
+
+#### Scenario: Inverter with two strings
+- **WHEN** `WR 01` has the strings `String 1` and `String 2` with data on the requested day
+- **THEN** the answer has one series for each, with `[time, power, voltage]` entries, oldest first
+
+#### Scenario: Invalid date
+- **WHEN** the UI requests `date=2024-13-40`
+- **THEN** the response is `400`
+
 ### Requirement: Sums of all own installations
 `GET /api/totals` SHALL return the sum over all installations that are not observed: the current power, and the yield of today, the current month and the current year in `TIMEZONE`. Current values from an earlier day SHALL NOT count. The yield of today SHALL be the larger one of the current values and the stored daily yield, and SHALL be part of the month and the year. The answer SHALL name the installations without values of today.
 

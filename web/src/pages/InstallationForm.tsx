@@ -392,7 +392,7 @@ export function InstallationForm() {
               id="threshold"
               label="Schwelle für den Ertrag (%)"
               error={err("alerts.threshold")}
-              hint="Warnt, wenn der Ertrag drei Tage lang darunter liegt, verglichen mit dem erwarteten Ertrag und den anderen Anlagen. Braucht Leistung und Standort bzw. zwei weitere Anlagen mit Leistung."
+              hint="Warnt, wenn der Ertrag drei Tage lang darunter liegt, verglichen mit dem erwarteten Ertrag und den anderen Anlagen. Braucht Leistung und Standort bzw. zwei weitere Anlagen mit Leistung. Gilt auch für jeden String im Vergleich zu den anderen Strings."
             >
               <input
                 id="threshold"

@@ -256,6 +256,17 @@ export interface PowerCurve {
   date: string;
   series: Series[];
 }
+export interface StringSeries {
+  inverter: string;
+  group: string;
+  string: string;
+  /** Time, power in W and voltage in V. */
+  points: [string, number, number][];
+}
+export interface StringCurves {
+  date: string;
+  series: StringSeries[];
+}
 export interface DailyYield {
   days: number;
   total: [string, number][];
@@ -334,7 +345,7 @@ export interface Comparison {
 export interface Alert {
   installationId: string;
   installation: string;
-  kind: "yield" | "peers" | "inverter" | "data";
+  kind: "yield" | "peers" | "inverter" | "string" | "data";
   text: string;
   since: string;
 }

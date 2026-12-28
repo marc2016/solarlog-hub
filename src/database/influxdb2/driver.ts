@@ -7,15 +7,20 @@ import type {
   DatabaseSettings,
   InverterKey,
   LatestRow,
+  StringKey,
+  StringRow,
+  StringValueRow,
   ValueRow,
 } from "../types.ts";
 import {
+  dailyStringPowerQuery,
   dailyYieldQuery,
   firstRecordQuery,
   lastRecordQuery,
   latestQuery,
   powerQuery,
   recordedHoursQuery,
+  stringsQuery,
 } from "./flux.ts";
 import { testInflux, type InfluxSettings } from "./test.ts";
 import { PointWriter, WRITE_OPTIONS } from "./writer.ts";
@@ -27,6 +32,7 @@ const num = (v: unknown) => Number(v ?? 0) || 0;
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const time = (r: Row) => DateTime.fromISO(str(r._time), { zone: "utc" });
 const key = (r: Row): InverterKey => ({ inverter: str(r.inverter), group: str(r.group) });
+const stringKey = (r: Row): StringKey => ({ ...key(r), string: str(r.string) });
 
 class InfluxDatabase implements Database {
   private readonly client: InfluxDB;
@@ -87,6 +93,27 @@ class InfluxDatabase implements Database {
 
   power(system: string, start: DateTime, stop: DateTime): Promise<ValueRow[]> {
     return this.values(powerQuery(this.settings.bucket, system, start, stop));
+  }
+
+  async strings(system: string, start: DateTime, stop: DateTime): Promise<StringRow[]> {
+    const rows = await this.queries.collectRows<Row>(stringsQuery(this.settings.bucket, system, start, stop));
+    const windows = new Map<string, StringRow>();
+    for (const r of rows) {
+      const k = stringKey(r);
+      const id = JSON.stringify([k, r._time]);
+      const entry = windows.get(id) ?? { ...k, time: time(r), pdc: 0, udc: 0 };
+      if (r._field === "Pdc") entry.pdc = num(r._value);
+      else if (r._field === "Udc") entry.udc = num(r._value);
+      windows.set(id, entry);
+    }
+    return [...windows.values()];
+  }
+
+  async dailyStringPower(system: string, start: DateTime, stop: DateTime): Promise<StringValueRow[]> {
+    const rows = await this.queries.collectRows<Row>(
+      dailyStringPowerQuery(this.settings.bucket, system, start, stop),
+    );
+    return rows.map((r) => ({ ...stringKey(r), time: time(r), value: num(r._value) }));
   }
 
   dailyYield(system: string, start: DateTime): Promise<ValueRow[]> {

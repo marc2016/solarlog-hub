@@ -12,8 +12,8 @@ export type Verdict = { state: "problem"; text: string } | { state: "ok" } | { s
 const OK: Verdict = { state: "ok" };
 const UNKNOWN: Verdict = { state: "unknown" };
 
-const BAD_DAYS = 3;
-const LOOK_BACK_DAYS = 14;
+export const BAD_DAYS = 3;
+export const LOOK_BACK_DAYS = 14;
 /** kWh per kWp: on darker days small differences are large shares. */
 const MIN_REFERENCE_YIELD = 0.5;
 
@@ -24,18 +24,19 @@ const WINDOW_MINUTES = 120;
 const STEP_MINUTES = 10;
 const AWAKE_WATTS = 100;
 
-const percent = (share: number) => `${Math.round(share * 100)} %`;
+export const percent = (share: number) => `${Math.round(share * 100)} %`;
 
 /**
- * Judges the yields of the last days against a reference (kWh per kWp and day). Only days
+ * Judges the values of the last days against a reference of the same unit. Only days
  * before `lastDataDay` count, because the last day with data can be incomplete.
  */
-function judgeDays(
+export function judgeDays(
   days: string[],
   actual: (number | null)[],
   reference: (number | null)[],
   lastDataDay: string,
   threshold: number,
+  minReference = 0,
 ): { state: "problem"; share: number } | { state: "ok" | "unknown" } {
   const judged = days
     .map((day, i) => ({ day, actual: actual[i], reference: reference[i] }))
@@ -45,7 +46,7 @@ function judgeDays(
         d.day < lastDataDay &&
         typeof d.actual === "number" &&
         typeof d.reference === "number" &&
-        d.reference >= MIN_REFERENCE_YIELD,
+        d.reference >= minReference,
     )
     .slice(-BAD_DAYS);
   const bad = (d: { actual: number; reference: number }) => (d.actual / d.reference) * 100 < threshold;
@@ -60,7 +61,14 @@ function judgeDays(
 /** Yield against the expected one from the irradiance. */
 export function judgeYield(c: Comparison, lastDataDay: string, threshold: number): Verdict {
   if (!c.expected) return UNKNOWN;
-  const result = judgeDays(c.days, c.plants[0]!.values, c.expected, lastDataDay, threshold);
+  const result = judgeDays(
+    c.days,
+    c.plants[0]!.values,
+    c.expected,
+    lastDataDay,
+    threshold,
+    MIN_REFERENCE_YIELD,
+  );
   if (result.state !== "problem") return { state: result.state };
   return {
     state: "problem",
@@ -75,7 +83,7 @@ export function judgePeers(c: Comparison, lastDataDay: string, threshold: number
     const values = others.map((p) => p.values[i]).filter((v) => typeof v === "number");
     return values.length >= 2 ? values.reduce((a, b) => a + b, 0) / values.length : null;
   });
-  const result = judgeDays(c.days, own!.values, means, lastDataDay, threshold);
+  const result = judgeDays(c.days, own!.values, means, lastDataDay, threshold, MIN_REFERENCE_YIELD);
   if (result.state !== "problem") return { state: result.state };
   return {
     state: "problem",

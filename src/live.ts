@@ -2,7 +2,7 @@ import { DateTime } from "luxon";
 import type { DatabaseConfig } from "./config/schema.ts";
 import { computeCoverage, type Coverage } from "./coverage.ts";
 import { getDriver } from "./database/registry.ts";
-import type { Database, InverterKey, ValueRow } from "./database/types.ts";
+import type { Database, InverterKey, StringKey, ValueRow } from "./database/types.ts";
 
 export interface LiveInverter extends InverterKey {
   time: string;
@@ -24,6 +24,18 @@ export interface Series extends InverterKey {
 export interface PowerCurve {
   date: string;
   series: Series[];
+}
+export interface StringSeries extends StringKey {
+  /** Time, power in W and voltage in V. */
+  points: [string, number, number][];
+}
+export interface StringCurves {
+  date: string;
+  series: StringSeries[];
+}
+/** Mean power per day: yyyy-MM-dd and W. */
+export interface StringDays extends StringKey {
+  points: [string, number][];
 }
 export interface DailyYield {
   days: number;
@@ -127,6 +139,30 @@ export class LiveData {
     }));
   }
 
+  strings(database: DatabaseConfig, system: string, date: string | undefined): Promise<StringCurves> | null {
+    const bounds = this.dayBounds(date);
+    if (!bounds) return null;
+    return this.query(database, `strings|${bounds.date}`, system, async (db) => ({
+      date: bounds.date,
+      series: groupStrings(
+        await db.strings(system, bounds.start, bounds.stop),
+        (r): [string, number, number] => [utcIso(r.time), r.pdc, r.udc],
+      ),
+    }));
+  }
+
+  /** Mean power per string and local day in the `days` days before `end` (midnight in the time zone). */
+  stringDays(database: DatabaseConfig, system: string, end: DateTime, days: number): Promise<StringDays[]> {
+    const start = end.minus({ days });
+    return this.query(database, `stringDays|${end.toISODate()}|${days}`, system, async (db) =>
+      groupStrings(await db.dailyStringPower(system, start, end), (r): [string, number] => [
+        // The windows shift by an hour with daylight saving time; their middle is always in the day.
+        r.time.plus({ hours: 12 }).setZone(this.zone).toISODate()!,
+        r.value,
+      ]),
+    );
+  }
+
   yield(database: DatabaseConfig, system: string, days: number): Promise<DailyYield> {
     const today = this.now().setZone(this.zone).startOf("day");
     return this.dailyYields(database, system, days, today.minus({ days: days - 1 }));
@@ -176,6 +212,24 @@ export class LiveData {
       return { days, total, series };
     });
   }
+}
+
+function groupStrings<R extends StringKey, P extends [string, ...unknown[]]>(
+  rows: R[],
+  point: (row: R) => P,
+): (StringKey & { points: P[] })[] {
+  const map = new Map<string, StringKey & { points: P[] }>();
+  for (const row of rows) {
+    const { inverter, group, string } = row;
+    const k = JSON.stringify([group, inverter, string]);
+    const s = map.get(k) ?? { inverter, group, string, points: [] };
+    s.points.push(point(row));
+    map.set(k, s);
+  }
+  for (const s of map.values()) s.points.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...map.values()].sort(
+    (a, b) => byKey(a, b) || a.string.localeCompare(b.string, "de", { numeric: true }),
+  );
 }
 
 function groupSeries(rows: ValueRow[], label: (t: DateTime) => string): Series[] {

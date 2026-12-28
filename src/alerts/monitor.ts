@@ -18,7 +18,16 @@ import {
   type Message,
   type Send,
 } from "./channels.ts";
-import { inverterId, judgeData, judgeInverters, judgePeers, judgeYield, type Verdict } from "./rules.ts";
+import {
+  inverterId,
+  judgeData,
+  judgeInverters,
+  judgePeers,
+  judgeYield,
+  LOOK_BACK_DAYS,
+  type Verdict,
+} from "./rules.ts";
+import { judgeStrings, stringId } from "./strings.ts";
 
 export const STATE_FILE = "alerts.json";
 const STATE_VERSION = 1;
@@ -27,17 +36,19 @@ const CHECK_INTERVAL_MS = 3_600_000;
 /** Leaves the first imports time to finish. */
 const FIRST_CHECK_MS = 2 * 60_000;
 const INVERTER_DAYS = 31;
+/** Days before the judged ones that show how strong a string usually is. */
+const STRING_REFERENCE_DAYS = 30;
 /** An end that nobody could be told about for so long is no longer news. */
 const KEEP_RESOLVED_DAYS = 7;
 /** Long enough for the monthly report about the previous month. */
 const KEEP_HISTORY_DAYS = 100;
 
-export type AlertKind = "yield" | "peers" | "inverter" | "data";
+export type AlertKind = "yield" | "peers" | "inverter" | "string" | "data";
 
 interface Entry {
   installationId: string;
   kind: AlertKind;
-  /** Only for `inverter`: which one. */
+  /** Only for `inverter` and `string`: which one, see inverterId and stringId. */
   inverter?: string;
   text: string;
   since: string;
@@ -79,7 +90,7 @@ export interface Alert {
 /** A warning that is or was active, see `AlertMonitor.faults`. */
 export interface Fault {
   kind: AlertKind;
-  /** Only for `inverter`: which one. */
+  /** Only for `inverter` and `string`: which one. */
   inverter?: string;
   text: string;
   since: string;
@@ -91,6 +102,7 @@ const RESOLVED: Record<AlertKind, string> = {
   yield: "Der Ertrag ist wieder im erwarteten Bereich.",
   peers: "Der Ertrag ist wieder ähnlich wie bei den anderen Anlagen.",
   inverter: "Der Wechselrichter liefert wieder.",
+  string: "Der String liefert wieder so viel wie erwartet.",
   data: "Es kommen wieder neue Daten an.",
 };
 
@@ -274,6 +286,7 @@ export class AlertMonitor {
     if (!database) return;
     await attempt(this.judgeYields(installation, database, lastRecord));
     await attempt(this.judgeInverters(installation, database));
+    if (lastRecord) await attempt(this.judgeStrings(installation, database, lastRecord));
   }
 
   /** null = the rule does not apply. */
@@ -326,21 +339,64 @@ export class AlertMonitor {
     if (hasPeers) this.apply(installation, "peers", judgePeers(comparison, lastDay, threshold));
   }
 
+  /** Active warnings of a kind that has one per inverter or string, by its id. */
+  private activeOf(installation: Installation, kind: "inverter" | "string"): Map<string, Entry> {
+    return new Map(
+      this.state.alerts
+        .filter((e) => e.installationId === installation.id && e.kind === kind && !e.resolvedAt)
+        .map((e) => [e.inverter!, e]),
+    );
+  }
+
   private async judgeInverters(installation: Installation, database: DatabaseConfig): Promise<void> {
     const [power, yields] = await Promise.all([
       this.o.live.power(database, installation.name, undefined)!,
       this.o.live.yield(database, installation.name, INVERTER_DAYS),
     ]);
-    const known = this.state.alerts.filter(
-      (e) => e.installationId === installation.id && e.kind === "inverter",
-    );
-    const active = new Set(known.filter((e) => !e.resolvedAt).map((e) => e.inverter!));
+    const active = new Set(this.activeOf(installation, "inverter").keys());
     const verdicts = judgeInverters(power, yields, active);
     for (const [inverter, verdict] of verdicts) this.apply(installation, "inverter", verdict, inverter);
     // Inverters that are gone from the stored data, e.g. after a replacement.
     const listed = new Set(yields.series.map(inverterId));
     for (const inverter of active)
       if (!listed.has(inverter)) this.apply(installation, "inverter", null, inverter);
+  }
+
+  private async judgeStrings(
+    installation: Installation,
+    database: DatabaseConfig,
+    lastRecord: DateTime,
+  ): Promise<void> {
+    const { live, zone } = this.o;
+    const { threshold } = alertSettings(installation);
+    const today = this.now().setZone(zone).startOf("day");
+    const lastDay = lastRecord.setZone(zone).toISODate()!;
+    const recent = await live.stringDays(database, installation.name, today, LOOK_BACK_DAYS);
+    if (recent.length === 0) return;
+
+    const active = this.activeOf(installation, "string");
+    const ids = recent.map(stringId);
+    // A lasting defect must not become the usual state: its reference stays where the warning started.
+    const groups = new Map<number, string[]>();
+    for (const id of ids) {
+      const since = active.get(id)?.since;
+      const start = since ? DateTime.fromISO(since, { zone }).startOf("day") : today;
+      const end = DateTime.min(start, today).minus({ days: LOOK_BACK_DAYS }).toMillis();
+      groups.set(end, [...(groups.get(end) ?? []), id]);
+    }
+    for (const [end, members] of groups) {
+      const referenceEnd = DateTime.fromMillis(end, { zone });
+      const reference = await live.stringDays(
+        database,
+        installation.name,
+        referenceEnd,
+        STRING_REFERENCE_DAYS,
+      );
+      const verdicts = judgeStrings(recent, reference, lastDay, threshold);
+      for (const id of members) this.apply(installation, "string", verdicts.get(id)!, id);
+    }
+    // Strings that are gone from the stored data, e.g. after a replacement.
+    for (const id of active.keys()) if (!ids.includes(id)) this.apply(installation, "string", null, id);
   }
 
   /** Updates the stored warning; null drops it without a message. */
@@ -424,10 +480,12 @@ export class AlertMonitor {
 
 function compose(started: Entry[], ended: Entry[], names: Map<string, string>): Message {
   const name = (e: Entry) => names.get(e.installationId) ?? "Anlage";
-  const inverter = (e: Entry) => (e.inverter ? ` (${(JSON.parse(e.inverter) as string[])[1]})` : "");
+  /** "WR 1" or "String 2, WR 1". */
+  const part = (e: Entry) =>
+    e.inverter ? ` (${(JSON.parse(e.inverter) as string[]).slice(1).reverse().join(", ")})` : "";
   const lines = [
     ...started.map((e) => `${name(e)}: ${e.text}`),
-    ...ended.map((e) => `${name(e)}: Entwarnung. ${RESOLVED[e.kind]}${inverter(e)}`),
+    ...ended.map((e) => `${name(e)}: Entwarnung. ${RESOLVED[e.kind]}${part(e)}`),
   ];
   const plants = [...new Set([...started, ...ended].map(name))];
   const what = started.length > 1 ? "Warnungen" : started.length === 1 ? "Warnung" : "Entwarnung";
@@ -443,7 +501,7 @@ function parseState(raw: unknown, now: string): State {
     isObject(e) &&
     ["installationId", "kind", "text", "since"].every((k) => typeof e[k] === "string") &&
     Object.hasOwn(RESOLVED, e.kind as string) &&
-    (e.kind !== "inverter" || typeof e.inverter === "string");
+    ((e.kind !== "inverter" && e.kind !== "string") || typeof e.inverter === "string");
   if (!isObject(raw) || raw.version !== STATE_VERSION || !Array.isArray(raw.alerts) || !isObject(raw.watched))
     throw new Error("unexpected content");
   if (!raw.alerts.every((e) => isWarning(e) && Array.isArray(e.sent)))

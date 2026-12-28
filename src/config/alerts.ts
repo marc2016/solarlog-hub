@@ -3,7 +3,7 @@ import { isObject, type FieldErrors } from "./validation.ts";
 /** Warning settings of an installation. Only values that were chosen are stored. */
 export interface AlertSettings {
   enabled?: boolean;
-  /** Warn below this share (percent) of the expected yield and of the other plants. */
+  /** Warn below this share (percent) of the expected yield, of the other plants and per string. */
   threshold?: number;
 }
 
