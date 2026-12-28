@@ -1195,6 +1195,9 @@ details summary {
 .weather .chart {
   margin-bottom: 0.75rem;
 }
+.legend + h3 {
+  margin-top: 1rem;
+}
 .chart-head .actions {
   align-items: center;
 }

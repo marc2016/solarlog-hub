@@ -35,7 +35,7 @@ export function Alerts() {
       <div>
         <h1>Warnungen</h1>
         <div className="sub muted">
-          Der Hub prüft jede Stunde den Ertrag, die Wechselrichter und ob neue Daten ankommen.
+          Der Hub prüft jede Stunde den Ertrag, die Wechselrichter, die Strings und ob neue Daten ankommen.
         </div>
       </div>
       {current.error && <Notice kind="error">Warnungen konnten nicht geladen werden: {current.error}</Notice>}

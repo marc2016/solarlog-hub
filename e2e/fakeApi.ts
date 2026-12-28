@@ -83,6 +83,7 @@ export class FakeApi {
   status: Record<string, unknown> = {};
   live: Record<string, unknown> = {};
   power: Record<string, unknown> = {};
+  strings: Record<string, unknown> = {};
   yieldData: Record<string, unknown> = {};
   history: Record<string, unknown> = {};
   revenue: Record<string, unknown> = {};
@@ -295,6 +296,8 @@ export class FakeApi {
             series: [],
           }
         );
+      case "strings":
+        return this.strings[id] ?? { date: url.searchParams.get("date"), series: [] };
       case "yield":
         return this.yieldData[id] ?? { days: 30, total: [], series: [] };
       case "history":

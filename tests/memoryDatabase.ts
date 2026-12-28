@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DateTime } from "luxon";
 import { registerDriver } from "../src/database/registry.ts";
-import type { Database, ValueRow } from "../src/database/types.ts";
+import type { Database, StringValueRow, ValueRow } from "../src/database/types.ts";
 import type { PointData } from "../src/model.ts";
 
 /**
@@ -71,6 +71,36 @@ export class MemoryDatabase implements Database {
 
   async power(system: string, start: DateTime, stop: DateTime) {
     return this.values("solarlog_min", system, "Pac").filter((r) => r.time >= start && r.time < stop);
+  }
+
+  private stringRows(system: string, start: DateTime, stop: DateTime) {
+    return this.rows("solarlog_min_strings", system)
+      .map((p) => ({
+        inverter: p.tags.inverter!,
+        group: p.tags.group!,
+        string: p.tags.string!,
+        time: DateTime.fromISO(p.time, { zone: "utc" }),
+        pdc: p.fields.Pdc!.value,
+        udc: p.fields.Udc!.value,
+      }))
+      .filter((r) => r.time >= start && r.time < stop);
+  }
+
+  async strings(system: string, start: DateTime, stop: DateTime) {
+    return this.stringRows(system, start, stop);
+  }
+
+  async dailyStringPower(system: string, start: DateTime, stop: DateTime) {
+    const windows = new Map<string, StringValueRow & { sum: number; count: number }>();
+    for (const { pdc, udc: _, time, ...key } of this.stringRows(system, start, stop)) {
+      const window = start.plus({ hours: 24 * Math.floor(time.diff(start).as("hours") / 24) });
+      const id = JSON.stringify([key, window.toMillis()]);
+      const w = windows.get(id) ?? { ...key, time: window, value: 0, sum: 0, count: 0 };
+      w.sum += pdc;
+      w.value = w.sum / ++w.count;
+      windows.set(id, w);
+    }
+    return [...windows.values()].map(({ sum: _sum, count: _count, ...row }) => row);
   }
 
   async dailyYield(system: string, start: DateTime) {

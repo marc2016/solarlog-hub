@@ -20,6 +20,7 @@ import { RevenueSection } from "../components/RevenueSection.tsx";
 import { ForecastSection } from "../components/ForecastSection.tsx";
 import { CurrentSection, InverterSection, PowerSection, YieldSection } from "../components/PlantValues.tsx";
 import { ShareButton } from "../components/ShareButton.tsx";
+import { StringSection } from "../components/StringSection.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import { formatDateTime, formatInterval, formatNumber, formatRelative } from "../format.ts";
 import { usePolling } from "../hooks.ts";
@@ -218,6 +219,7 @@ export function InstallationDetail() {
         position={position}
         forecast={forecast.data ?? null}
       />
+      <StringSection key={`strings-${id}`} base={base} dataVersion={dataVersion} />
       <YieldSection base={base} dataVersion={dataVersion} />
       <HistorySection key={id} base={base} dataVersion={dataVersion} />
       {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}

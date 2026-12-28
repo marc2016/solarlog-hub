@@ -22,7 +22,7 @@ flowchart LR
   demselben FTP-Server, werden höchstens drei gleichzeitig abgefragt.
 - **Weboberfläche:** Anlagen und Datenbank einrichten, Verbindung testen, aktuelle Leistung und Erträge ansehen.
 - **Wetter und Prognose:** Bewölkung und Sonnenstrahlung zu jeder Tageskurve, dazu der erwartete Ertrag für heute und morgen.
-- **Warnungen:** Eine E-Mail oder Pushover-Nachricht, wenn der Ertrag einbricht, ein Wechselrichter ausfällt oder keine Daten mehr ankommen.
+- **Warnungen:** Eine E-Mail oder Pushover-Nachricht, wenn der Ertrag einbricht, ein Wechselrichter ausfällt, ein String schwächelt oder keine Daten mehr ankommen.
 - **Offen für weitere Datenbanken:** InfluxDB 2 ist die erste, andere lassen sich ergänzen.
 
 Solarlog Hub ist der Nachfolger von [solarlog-exporter](https://github.com/marc2016/solarlog-exporter).
@@ -35,7 +35,8 @@ Vorhandene Daten und Einstellungen lassen sich übernehmen.
 ![Übersicht der Anlagen mit aktueller Leistung, Tagesertrag und kleinen Diagrammen](docs/ui-overview.png)
 
 **Anlage:** Leistungskurve für jeden Tag, Tageserträge der letzten 30 Tage und Werte je Wechselrichter.
-Darunter stehen alle Jahre und die Monate mehrerer Jahre nebeneinander. Zeiträume, in denen Tage fehlen, sind schraffiert.
+Leistung und Spannung je String stehen als eigene Kurven darunter, so fallen Defekte und Schatten auf.
+Danach folgen alle Jahre und die Monate mehrerer Jahre nebeneinander. Zeiträume, in denen Tage fehlen, sind schraffiert.
 Trägst du die Einspeisevergütung ein, kommen Erlös und Stand der Amortisation dazu. Mit der Anlagenleistung
 vergleicht sie den Ertrag je kWp mit deinen anderen und den beobachteten Anlagen. Mit dem Standort zeigt sie Bewölkung
 und Sonnenstrahlung unter der Leistungskurve. Kommen Neigung und Ausrichtung dazu, vergleicht sie auch mit dem erwarteten
@@ -118,10 +119,13 @@ Stunde:
 | Ertrag zu niedrig | Drei Tage unter 60 % des erwarteten Ertrags | Leistung, Standort, Neigung und Ausrichtung |
 | Schlechter als die anderen Anlagen | Drei Tage unter 60 % ihres Mittels je kWp | Leistung, dazu mindestens zwei weitere Anlagen mit Leistung |
 | Wechselrichter liefert nichts | Zwei Stunden ohne Leistung, während die anderen Strom erzeugen | Mindestens zwei Wechselrichter |
+| Schwacher String | Drei Tage unter 60 % der Leistung, die nach den anderen Strings zu erwarten ist | Mindestens zwei Strings und Daten aus den Wochen davor |
 | Keine neuen Daten | Länger als 24 Stunden plus Abfrageintervall | Automatischer Import |
 
 Für jede Störung kommt eine Meldung und später eine Entwarnung. Tage, an denen kaum Ertrag zu erwarten ist, zählen
-nicht. Schnee und Schatten können trotzdem eine Warnung auslösen. Schwelle und Ein/Aus stellst du je Anlage ein, bei
+nicht. Wie stark ein String sonst im Verhältnis zu den anderen ist, lernt der Hub aus 30 Tagen, die mindestens zwei
+Wochen zurückliegen. Größe und Ausrichtung musst du nicht angeben. War ein String da schon defekt, zeigen es nur die
+Kurven. Schnee und Schatten können trotzdem eine Warnung auslösen. Schwelle und Ein/Aus stellst du je Anlage ein, bei
 fremden Anlagen sind Warnungen anfangs aus. Aktuelle Warnungen zeigt die Glocke oben auf jeder Seite, auch ohne Empfänger.
 
 - **E-Mail:** Du brauchst die SMTP-Zugangsdaten eines Postfachs. Manche Anbieter verlangen dafür ein App-Passwort.

@@ -166,6 +166,27 @@ describe("live-data API (stubbed InfluxDB)", () => {
     expect((await t.api({ url: `/api/installations/${id}/power?date=2024-13-40` })).statusCode).toBe(400);
   });
 
+  test("curves per string join power and voltage", async () => {
+    const row = { inverter: "WR 01", group: "nogroup", string: "String 1", _time: "2023-10-29T10:00:00Z" };
+    stub.queryRows = [
+      { ...row, _field: "Udc", _value: "441.5" },
+      { ...row, _field: "Pdc", _value: "1200" },
+    ];
+    const res = await t.api({ url: `/api/installations/${id}/strings` });
+    expect(res.json()).toEqual({
+      date: "2023-10-29",
+      series: [
+        {
+          inverter: "WR 01",
+          group: "nogroup",
+          string: "String 1",
+          points: [["2023-10-29T10:00:00.000Z", 1200, 441.5]],
+        },
+      ],
+    });
+    expect((await t.api({ url: `/api/installations/${id}/strings?date=2024-13-40` })).statusCode).toBe(400);
+  });
+
   test("daily yield: totals per local day, oldest first", async () => {
     stub.queryRows = [
       { _time: "2023-10-27T22:00:00Z", _value: "20000", inverter: "WR 02", group: "g" },
@@ -380,5 +401,39 @@ describe.skipIf(!REAL)("live queries against a real InfluxDB 2", () => {
 
     const yieldData = await live.yield(influx, system, 7);
     expect(yieldData.total).toEqual([[now.minus({ days: 1 }).toISODate(), 50000]]);
+  });
+
+  test("strings: curves of a day and daily means across daylight saving time", async () => {
+    const point = (string: string, time: string, pdc: number): PointData => ({
+      measurement: "solarlog_min_strings",
+      tags: { group: "Süd", inverter: "WR 01", string, system: `${system}-strings` },
+      time,
+      fields: { Pdc: { type: "float", value: pdc }, Udc: { type: "float", value: 400 } },
+    });
+    const db = getDriver("influxdb2").open(influx.settings);
+    await db.write([
+      point("String 1", "2024-03-29T10:00:00Z", 1000),
+      point("String 1", "2024-03-29T10:05:00Z", 2000),
+      point("String 2", "2024-03-29T10:00:00Z", 300),
+      point("String 1", "2024-03-31T10:00:00Z", 500),
+      point("String 1", "2024-04-01T10:00:00Z", 700),
+    ]);
+    await db.close();
+    const live = new LiveData(Z, 0);
+    const curves = await live.strings(influx, `${system}-strings`, "2024-03-29")!;
+    expect(curves.series.map((s) => [s.string, s.points])).toEqual([
+      ["String 1", [["2024-03-29T10:00:00.000Z", 1500, 400]]],
+      ["String 2", [["2024-03-29T10:00:00.000Z", 300, 400]]],
+    ]);
+    const end = DateTime.fromISO("2024-04-02", { zone: Z });
+    const days = await live.stringDays(influx, `${system}-strings`, end, 10);
+    expect(days.map((s) => s.points)).toEqual([
+      [
+        ["2024-03-29", 1500],
+        ["2024-03-31", 500],
+        ["2024-04-01", 700],
+      ],
+      [["2024-03-29", 300]],
+    ]);
   });
 });

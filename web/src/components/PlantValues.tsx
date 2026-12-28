@@ -95,12 +95,12 @@ export function InverterSection({ live: lv }: { live: LiveValues }) {
 }
 
 /** Labels unique per inverter, with the group when names repeat across groups. */
-function seriesLabel(s: { inverter: string; group: string }, all: { inverter: string }[]): string {
+export function seriesLabel(s: { inverter: string; group: string }, all: { inverter: string }[]): string {
   const dup = all.filter((o) => o.inverter === s.inverter).length > 1;
   return dup && s.group && s.group !== NO_GROUP ? `${s.inverter} (${s.group})` : s.inverter;
 }
 
-const axisPower = (v: number) =>
+export const axisPower = (v: number) =>
   v >= 1000 ? `${formatNumber(v / 1000, v % 1000 === 0 ? 0 : 1)} kW` : `${formatNumber(v)} W`;
 const axisEnergy = (v: number) => `${formatNumber(v / 1000, 0)} kWh`;
 

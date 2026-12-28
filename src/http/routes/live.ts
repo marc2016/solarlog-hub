@@ -43,18 +43,20 @@ export function registerLiveRoutes(
     }
   });
 
-  app.get<Req>("/api/installations/:id/power", async (request, reply) => {
-    const date = request.query.date;
-    if (date !== undefined && live.dayBounds(date) === null)
-      return reply.code(400).send({ error: "Ungültiges Datum, erwartet JJJJ-MM-TT" });
-    const ctx = context(request.params.id, reply);
-    if (!ctx) return reply;
-    try {
-      return await live.power(ctx.database, ctx.system, date);
-    } catch (err) {
-      return upstream(reply, err);
-    }
-  });
+  /** Curves of one day. */
+  for (const kind of ["power", "strings"] as const)
+    app.get<Req>(`/api/installations/:id/${kind}`, async (request, reply) => {
+      const date = request.query.date;
+      if (date !== undefined && live.dayBounds(date) === null)
+        return reply.code(400).send({ error: "Ungültiges Datum, erwartet JJJJ-MM-TT" });
+      const ctx = context(request.params.id, reply);
+      if (!ctx) return reply;
+      try {
+        return await live[kind](ctx.database, ctx.system, date);
+      } catch (err) {
+        return upstream(reply, err);
+      }
+    });
 
   app.get<Req>("/api/installations/:id/yield", async (request, reply) => {
     const raw = request.query.days;
