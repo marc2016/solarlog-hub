@@ -204,6 +204,30 @@ async function setup(page: Page) {
   const neighbour = addPlant(api, "Nachbar", "", [{ group: "Ost", peak: 6800 }]);
   neighbour.observed = true;
   neighbour.source = { type: "http", url: "http://pv.example/" };
+  const own = api.installations.filter((i) => !i.observed);
+  const sum = (value: (id: string) => number) => own.reduce((s, i) => s + value(i.id), 0);
+  const live = (id: string) => api.live[id] as { totalPac: number; totalEday: number };
+  const today = sum((id) => live(id).totalEday);
+  const month = sum((id) =>
+    (api.yieldData[id] as { total: [string, number][] }).total
+      .filter(([day]) => day.startsWith(DAY.slice(0, 7)))
+      .reduce((s, [, wh]) => s + wh, 0),
+  );
+  const year = sum((id) => (api.history[id] as { years: { energy: number }[] }).years.at(-1)!.energy);
+  api.totals = {
+    installations: own.length,
+    power: sum((id) => live(id).totalPac),
+    energy: { today, month, year },
+    revenue: {
+      today: today * 0.0000811,
+      month: month * 0.0000811,
+      year: year * 0.0000811,
+      installations: own.length,
+      estimated: false,
+    },
+    withoutToday: [],
+    failed: [],
+  };
   await page.clock.setFixedTime(CLOCK);
   await api.install(page);
   return roof;
