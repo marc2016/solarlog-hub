@@ -5,6 +5,7 @@ import { yieldHistory } from "../../history.ts";
 import { liveDatabase, type LiveData } from "../../live.ts";
 import type { ReferenceData } from "../../reference.ts";
 import { computeRevenue } from "../../revenue.ts";
+import { computeTotals } from "../../totals.ts";
 
 type Req = { Params: { id: string }; Querystring: Record<string, string | undefined> };
 
@@ -15,23 +16,36 @@ export function registerLiveRoutes(
   live: LiveData,
   reference: ReferenceData,
 ): void {
+  const databaseOf = (reply: FastifyReply) => {
+    const database = liveDatabase(store.databases);
+    if (!database) void reply.code(502).send({ error: "Es ist keine Datenbank eingerichtet" });
+    return database;
+  };
   const context = (id: string, reply: FastifyReply) => {
     const installation = store.getInstallation(id);
     if (!installation) {
       void reply.code(404).send({ error: "Anlage nicht gefunden" });
       return null;
     }
-    const database = liveDatabase(store.databases);
-    if (!database) {
-      void reply.code(502).send({ error: "Es ist keine Datenbank eingerichtet" });
-      return null;
-    }
+    const database = databaseOf(reply);
+    if (!database) return null;
     return { installation, system: installation.name, plant: installation.plant, database };
   };
   const upstream = (reply: FastifyReply, err: unknown) =>
     reply.code(502).send({
       error: `Datenbankabfrage fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`,
     });
+
+  /** Sums of all own installations. */
+  app.get("/api/totals", async (_request, reply) => {
+    const database = databaseOf(reply);
+    if (!database) return reply;
+    try {
+      return await computeTotals(store.installations, database, live);
+    } catch (err) {
+      return upstream(reply, err);
+    }
+  });
 
   app.get<Req>("/api/installations/:id/live", async (request, reply) => {
     const ctx = context(request.params.id, reply);
