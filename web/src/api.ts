@@ -306,12 +306,16 @@ export interface Alert {
 export interface Alerts {
   alerts: Alert[];
   deliveryErrors: { email?: string; pushover?: string };
+  /** Why the last monthly report was not delivered. */
+  reportError: string | null;
 }
 
 export type SmtpSecurity = "starttls" | "tls" | "none";
 export interface Notifications {
   email: {
+    /** Send warnings. */
     enabled: boolean;
+    monthlyReport: boolean;
     host: string;
     port: number;
     security: SmtpSecurity;

@@ -70,6 +70,7 @@ test("set up e-mail and Pushover and send test messages", async ({ page }) => {
   api.on("PUT /api/notifications", () => ({
     email: {
       enabled: true,
+      monthlyReport: false,
       host: "smtp.example.org",
       port: 465,
       security: "tls",
@@ -106,6 +107,7 @@ test("set up e-mail and Pushover and send test messages", async ({ page }) => {
   expect(api.calls.find((c) => c.method === "PUT")?.body).toEqual({
     email: {
       enabled: true,
+      monthlyReport: false,
       host: "smtp.example.org",
       port: "465",
       security: "tls",
@@ -116,6 +118,25 @@ test("set up e-mail and Pushover and send test messages", async ({ page }) => {
     },
     pushover: { enabled: true, userKey: "u", token: "t" },
   });
+});
+
+test("monthly report without warnings by e-mail", async ({ page }) => {
+  const api = new FakeApi();
+  api.alerts.reportError = "Die Datenbank antwortet nicht";
+  api.on("POST /api/notifications/report", () => ({ ok: true, message: "Bericht verschickt" }));
+  await api.install(page);
+  await page.goto("/alerts");
+  await expect(page.getByText("Monatsbericht nicht verschickt. Die Datenbank antwortet nicht")).toBeVisible();
+  await expect(page.getByLabel("Mailserver (SMTP)")).toBeHidden();
+  await page.getByLabel("Monatsbericht per E-Mail schicken").check();
+  await page.getByLabel("Empfänger", { exact: true }).fill("a@example.org");
+  await page.getByRole("button", { name: "Letzten Monatsbericht senden" }).click();
+  await expect(page.getByText("Bericht verschickt", { exact: true })).toBeVisible();
+  expect(api.calls.find((c) => c.path === "/api/notifications/report")?.body).toMatchObject({
+    settings: { enabled: false, monthlyReport: true, to: "a@example.org" },
+  });
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => api.count("PUT", "/api/notifications")).toBe(1);
 });
 
 test("warning settings of a plant: off for observed ones until chosen", async ({ page }) => {

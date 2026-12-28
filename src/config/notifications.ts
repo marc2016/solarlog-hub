@@ -4,7 +4,10 @@ export const SMTP_SECURITY = ["starttls", "tls", "none"] as const;
 export type SmtpSecurity = (typeof SMTP_SECURITY)[number];
 
 export interface EmailSettings {
+  /** Send warnings. */
   enabled: boolean;
+  /** Send the monthly report, also when `enabled` is false. */
+  monthlyReport: boolean;
   host: string;
   port: number;
   /** starttls: required upgrade after connecting. tls: encrypted from the start. */
@@ -22,7 +25,7 @@ export interface PushoverSettings {
   userKey: string;
 }
 
-/** Where warnings are sent. Channels that were never set up are missing. */
+/** Where warnings and reports are sent. Channels that were never set up are missing. */
 export interface Notifications {
   email?: EmailSettings;
   pushover?: PushoverSettings;
@@ -70,9 +73,9 @@ function reader(channel: string, data: Record<string, unknown>, errors: FieldErr
       fail(key, "Muss Text sein");
       return "";
     },
-    enabled(previous: boolean | undefined): boolean {
-      const v = data.enabled ?? previous ?? true;
-      if (typeof v !== "boolean") fail("enabled", "Muss ja oder nein sein");
+    flag(key: string, previous: boolean | undefined, fallback: boolean): boolean {
+      const v = data[key] ?? previous ?? fallback;
+      if (typeof v !== "boolean") fail(key, "Muss ja oder nein sein");
       return v === true;
     },
   };
@@ -83,11 +86,13 @@ function buildEmail(
   existing: EmailSettings | undefined,
   errors: FieldErrors,
 ): EmailSettings {
-  const { fail, text, enabled: flag } = reader("email", data, errors);
-  const enabled = flag(existing?.enabled);
+  const { fail, text, flag } = reader("email", data, errors);
+  const enabled = flag("enabled", existing?.enabled, true);
+  const monthlyReport = flag("monthlyReport", existing?.monthlyReport, false);
+  const used = enabled || monthlyReport;
 
   const host = text("host", existing?.host).trim();
-  if (enabled && !host) fail("host", "Server ist erforderlich");
+  if (used && !host) fail("host", "Server ist erforderlich");
   else if (/[\s/:]/.test(host))
     fail("host", "Server ohne Protokoll und Port angeben, z. B. smtp.example.org");
 
@@ -106,7 +111,7 @@ function buildEmail(
   const password = text("password", existing?.password);
 
   const from = text("from", existing?.from).trim();
-  if (enabled && !from) fail("from", "Absender ist erforderlich");
+  if (used && !from) fail("from", "Absender ist erforderlich");
   else if (from && !isAddress(from)) fail("from", "Ungültige E-Mail-Adresse");
 
   const rawTo = data.to ?? existing?.to ?? [];
@@ -117,9 +122,9 @@ function buildEmail(
   const invalid = to.find((v) => !isAddress(v));
   if (invalid !== undefined) fail("to", `Ungültige E-Mail-Adresse: ${invalid}`);
   else if (to.length > MAX_RECIPIENTS) fail("to", `Höchstens ${MAX_RECIPIENTS} Adressen`);
-  else if (enabled && to.length === 0) fail("to", "Mindestens eine Adresse ist erforderlich");
+  else if (used && to.length === 0) fail("to", "Mindestens eine Adresse ist erforderlich");
 
-  return { enabled, host, port, security, username, password, from, to };
+  return { enabled, monthlyReport, host, port, security, username, password, from, to };
 }
 
 function buildPushover(
@@ -127,8 +132,8 @@ function buildPushover(
   existing: PushoverSettings | undefined,
   errors: FieldErrors,
 ): PushoverSettings {
-  const { fail, text, enabled: flag } = reader("pushover", data, errors);
-  const enabled = flag(existing?.enabled);
+  const { fail, text, flag } = reader("pushover", data, errors);
+  const enabled = flag("enabled", existing?.enabled, true);
   const key = (name: "token" | "userKey", label: string) => {
     const value = text(name, existing?.[name]).trim();
     if (enabled && !value) fail(name, `${label} ist erforderlich`);

@@ -98,9 +98,14 @@ export class FakeApi {
   coverage: Record<string, unknown> = {};
   weather: Record<string, unknown> = {};
   forecast: Record<string, unknown> = {};
-  alerts: { alerts: Record<string, unknown>[]; deliveryErrors: Record<string, string> } = {
+  alerts: {
+    alerts: Record<string, unknown>[];
+    deliveryErrors: Record<string, string>;
+    reportError: string | null;
+  } = {
     alerts: [],
     deliveryErrors: {},
+    reportError: null,
   };
   /** Public links. */
   shares: FakeShare[] = [];

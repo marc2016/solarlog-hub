@@ -4,6 +4,8 @@ import type { EmailSettings, Notifications, PushoverSettings } from "../config/n
 export interface Message {
   title: string;
   text: string;
+  /** Shown instead of `text` by mail programs that can. */
+  html?: string;
 }
 export type Channel = keyof Notifications;
 export const CHANNELS: readonly Channel[] = ["email", "pushover"];
@@ -49,6 +51,7 @@ async function sendEmail(s: EmailSettings, message: Message): Promise<void> {
       to: s.to,
       subject: message.title,
       text: message.text,
+      html: message.html,
     }));
   } catch (err) {
     const login = Buffer.from(`\0${s.username}\0${s.password}`).toString("base64");

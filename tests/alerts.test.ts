@@ -71,6 +71,17 @@ describe("settings", () => {
     ).toEqual([]);
   });
 
+  test("the monthly report is off by default and needs complete settings without warnings", () => {
+    expect(parseNotifications({ email }).email!.monthlyReport).toBe(false);
+    const only = { enabled: false, monthlyReport: true };
+    expect(fieldsOf(() => parseNotifications({ email: only }))).toEqual([
+      "email.from",
+      "email.host",
+      "email.to",
+    ]);
+    expect(parseNotifications({ email: { ...email, ...only } }).email).toMatchObject(only);
+  });
+
   test.each([
     ["to", "a@example.org\r\nBcc: x@example.org"],
     ["to", "nobody"],
@@ -347,6 +358,49 @@ describe("monitor", () => {
     expect(monitor.active).toEqual([]);
   });
 
+  test("ended warnings are kept for the monthly report", async () => {
+    const began = now;
+    let monitor = await open();
+    await produce(0, 3000);
+    await monitor.check();
+    now = now.plus({ days: 1 });
+    await produce(2000, 3000);
+    await monitor.check();
+    now = now.plus({ days: 1 });
+    await produce(0, 3000);
+    await monitor.check();
+
+    monitor = await open();
+    const start = began.startOf("month");
+    const faults = () => monitor.faults(id, start, start.plus({ months: 1 }));
+    expect(monitor.faultsSince.toMillis()).toBe(began.toMillis());
+    expect(faults().map((f) => [f.kind, f.endedAt === null])).toEqual([
+      ["inverter", false],
+      ["inverter", true],
+    ]);
+    expect(monitor.faults(id, start.minus({ months: 1 }), start)).toEqual([]);
+    expect(monitor.faults(id, began.plus({ days: 4 }), began.plus({ days: 5 }))).toHaveLength(1);
+
+    // Switched off warnings end, but stay known.
+    await store.updateInstallation(id, { alerts: { enabled: false } });
+    await monitor.check();
+    expect(faults().map((f) => f.endedAt === null)).toEqual([false, false]);
+    now = now.plus({ days: 101 });
+    await monitor.check();
+    expect(faults()).toEqual([]);
+  });
+
+  test("a state file from before the history is read", async () => {
+    const entry = { installationId: id, kind: "data", text: "Keine Daten", since: "2024-06-01T00:00:00Z" };
+    writeFileSync(
+      join(dir, "alerts.json"),
+      JSON.stringify({ version: 1, alerts: [{ ...entry, sent: ["email"] }], watched: {} }),
+    );
+    const monitor = await open();
+    expect(monitor.active).toHaveLength(1);
+    expect(monitor.faultsSince.toMillis()).toBe(now.toMillis());
+  });
+
   test("a failed delivery is repeated on that channel only", async () => {
     const monitor = await open();
     failing.add("email");
@@ -579,6 +633,13 @@ describe("API", () => {
         registerAlertRoutes(app, {
           store,
           monitor,
+          reporter: {
+            error: "Die Datenbank antwortet nicht",
+            sendNow: async (settings) => {
+              sent.push({ channel: "email", password: settings.email?.password });
+              if (settings.email?.host === "kaputt") throw new Error("nein");
+            },
+          },
           send: async (channel, settings) => {
             sent.push({ channel, password: settings.email?.password });
             if (channel === "pushover") throw new Error("Pushover meldet: nein");
@@ -625,8 +686,23 @@ describe("API", () => {
     expect((await run({ channel: "fax" })).statusCode).toBe(400);
   });
 
+  test("last monthly report with the stored password, without storing", async () => {
+    await t.store.updateNotifications({ email });
+    const run = (settings: object) =>
+      t.api({ method: "POST", url: "/api/notifications/report", payload: { settings } });
+    expect((await run({ enabled: false })).json()).toEqual({ ok: true, message: "Bericht verschickt" });
+    expect(sent).toEqual([{ channel: "email", password: "supersecret" }]);
+    expect(t.store.notifications.email).toMatchObject({ enabled: true, monthlyReport: false });
+    expect((await run({ host: "kaputt" })).json()).toEqual({ ok: false, error: "nein" });
+    expect((await run({ to: "" })).statusCode).toBe(400);
+  });
+
   test("current warnings", async () => {
-    expect((await t.api({ url: "/api/alerts" })).json()).toEqual({ alerts: [], deliveryErrors: {} });
+    expect((await t.api({ url: "/api/alerts" })).json()).toEqual({
+      alerts: [],
+      deliveryErrors: {},
+      reportError: "Die Datenbank antwortet nicht",
+    });
     expect((await t.app.inject({ url: "/api/notifications" })).statusCode).toBe(401);
   });
 });
