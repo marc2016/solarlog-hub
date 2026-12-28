@@ -251,6 +251,21 @@ export interface Revenue {
   payback: { cost: number; share: number; expectedOn: string | null } | null;
 }
 
+export interface PeriodSums {
+  today: number;
+  month: number;
+  year: number;
+}
+/** Sums of all own installations (see src/totals.ts). */
+export interface Totals {
+  installations: number;
+  power: number;
+  energy: PeriodSums;
+  revenue: (PeriodSums & { installations: number; estimated: boolean }) | null;
+  withoutToday: string[];
+  failed: { name: string; error: string }[];
+}
+
 export interface DayCounts {
   days: number;
   recorded: number;
