@@ -52,6 +52,11 @@ export const PlusIcon = () => (
     <path d="M12 5v14M5 12h14" />
   </svg>
 );
+export const DownloadIcon = () => (
+  <svg {...base} aria-hidden="true">
+    <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
+  </svg>
+);
 export const BackIcon = () => (
   <svg {...base} aria-hidden="true">
     <path d="m15 18-6-6 6-6" />

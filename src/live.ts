@@ -134,8 +134,13 @@ export class LiveData {
 
   /** Every stored daily yield, summed over the inverters. */
   async allYields(database: DatabaseConfig, system: string): Promise<[string, number][]> {
+    return (await this.allInverterYields(database, system)).total;
+  }
+
+  /** Every stored daily yield, summed and per inverter. */
+  allInverterYields(database: DatabaseConfig, system: string): Promise<DailyYield> {
     const start = DateTime.fromISO("2000-01-01", { zone: this.zone });
-    return (await this.dailyYields(database, system, 0, start)).total;
+    return this.dailyYields(database, system, 0, start);
   }
 
   /** First and last record and the gaps in between. */

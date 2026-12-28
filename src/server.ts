@@ -21,6 +21,7 @@ import { LiveData } from "./live.ts";
 import type { Logger } from "./log.ts";
 import { Places } from "./places.ts";
 import { ReferenceData } from "./reference.ts";
+import { MonthlyReporter } from "./report/reporter.ts";
 import { ShareStore } from "./shares.ts";
 import { WeatherData } from "./weather.ts";
 import { WeatherRecorder } from "./weatherRecorder.ts";
@@ -71,6 +72,13 @@ export async function startServer(
     zone: env.timezone,
     logger,
   });
+  const reporter = await MonthlyReporter.open(env.dataDir, {
+    store,
+    live,
+    monitor,
+    zone: env.timezone,
+    logger,
+  });
   const weather = new WeatherData();
   const recorder = new WeatherRecorder({ store, weather, logger });
   const state: AppState = { shuttingDown: false };
@@ -90,7 +98,7 @@ export async function startServer(
         registerShareRoutes(a, { store, shares, live, timezone: env.timezone });
         registerWeatherRoutes(a, { store, live, weather, recorder });
         registerPlaceRoutes(a, new Places());
-        registerAlertRoutes(a, { store, monitor });
+        registerAlertRoutes(a, { store, monitor, reporter });
       },
     },
     state,
@@ -98,6 +106,7 @@ export async function startServer(
   await app.listen({ host: "0.0.0.0", port: env.httpPort });
   scheduler.start();
   monitor.start();
+  reporter.start();
   recorder.start();
   logger.info(`${store.installations.length} installation(s) configured; web UI on port ${env.httpPort}`);
 
@@ -107,7 +116,7 @@ export async function startServer(
       state.shuttingDown = true;
       logger.info("Shutting down");
       const closing = app.close(); // stop accepting connections
-      const checked = Promise.all([monitor.stop(timeoutMs), recorder.stop(timeoutMs)]);
+      const checked = Promise.all([monitor, reporter, recorder].map((service) => service.stop(timeoutMs)));
       const finished = await scheduler.stop(timeoutMs);
       if (!finished) logger.warn(`Imports still running after ${timeoutMs / 1000} s, exiting anyway`);
       await checked;

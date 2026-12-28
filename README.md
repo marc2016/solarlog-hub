@@ -23,6 +23,7 @@ flowchart LR
 - **Weboberfläche:** Anlagen und Datenbank einrichten, Verbindung testen, aktuelle Leistung und Erträge ansehen.
 - **Wetter und Prognose:** Bewölkung und Sonnenstrahlung zu jeder Tageskurve, dazu der erwartete Ertrag für heute und morgen.
 - **Warnungen:** Eine E-Mail oder Pushover-Nachricht, wenn der Ertrag einbricht, ein Wechselrichter ausfällt oder keine Daten mehr ankommen.
+- **Monatsbericht:** Am Monatsanfang eine E-Mail mit Ertrag, Vergleich mit dem Vorjahr, Erlös und Störungen jeder Anlage.
 - **Offen für weitere Datenbanken:** InfluxDB 2 ist die erste, andere lassen sich ergänzen.
 
 Solarlog Hub ist der Nachfolger von [solarlog-exporter](https://github.com/marc2016/solarlog-exporter).
@@ -54,6 +55,11 @@ und die Frage nach dem Bundesland schickt der Hub an [Nominatim](https://nominat
 Der **Datenbestand** zeigt, seit wann Daten gespeichert sind und welche Tage fehlen. Nächte zählen nicht als Lücke.
 **Lücken nachladen** liest die Dateien der Tage mit Lücken noch einmal, sofern sie noch auf dem FTP-Server liegen.
 Alle Anlagen im Vergleich stehen unter **Datenbestand** in der Übersicht.
+
+**Erträge exportieren:** Unten auf der Anlagenseite lädst du Tages-, Monats- oder Jahreswerte als CSV-Datei herunter, etwa
+für Abrechnung oder Steuer. Excel und LibreOffice öffnen sie mit deutschen Einstellungen direkt. Fehlen Tage, bleibt
+der Ertrag leer, und Monate und Jahre nennen die Zahl der gespeicherten Tage. Der Erlös rechnet für alle Jahre mit der
+heute eingetragenen Vergütung.
 
 **Schnellsuche:** Die Lupe oben auf jeder Seite, die Taste `/` oder Strg+K öffnet die Suche. Ein paar Buchstaben des
 Namens und Enter führen zur Anlage.
@@ -131,6 +137,19 @@ fremden Anlagen sind Warnungen anfangs aus. Aktuelle Warnungen zeigt die Glocke 
 
 <img src="docs/ui-alerts.png" width="600" alt="Seite Warnungen mit einem ausgefallenen Wechselrichter und den Empfängern">
 
+### Monatsbericht
+
+Mit **Monatsbericht per E-Mail schicken** unter **Warnungen** kommt am 1. des Monats ab 8 Uhr ein Bericht über den
+Vormonat. Er geht an dieselben Empfänger wie die Warnungen, die du dafür nicht einschalten musst. Für jede eigene Anlage
+nennt er:
+
+- **Ertrag** und Änderung gegenüber demselben Monat im Vorjahr. Fehlen Tage, zählen nur die, für die beide Jahre Werte haben.
+- **Erlös**, wenn die Einspeisevergütung eingetragen ist.
+- **Störungen:** alle Warnungen des Monats mit Zeitraum und die Zahl der Tage ohne Ertrag.
+
+**Letzten Monatsbericht senden** verschickt den Bericht über den Vormonat sofort. Klappt der Versand am 1. nicht, versucht
+es der Hub bis zum 7. jede Stunde wieder.
+
 ### Benutzer
 
 Unter **Benutzer** legst du weitere Zugänge mit eigenem Namen und Passwort an:
@@ -172,7 +191,7 @@ bleiben erhalten. Die Schritte von Hand und der Weg zurück stehen in [docs/migr
 
 ## Einstellungen
 
-Anlagen, Datenbanken und Empfänger von Warnungen stehen in `/data/config.json`, Benutzer in `/data/users.json`, öffentliche Links in `/data/shares.json`. Alles wird in der Oberfläche bearbeitet. Nur der
+Anlagen, Datenbanken und Empfänger von Warnungen und Monatsbericht stehen in `/data/config.json`, Benutzer in `/data/users.json`, öffentliche Links in `/data/shares.json`. Alles wird in der Oberfläche bearbeitet. Nur der
 Dienst selbst wird über Umgebungsvariablen eingestellt:
 
 | Variable | Standard | Bedeutung |

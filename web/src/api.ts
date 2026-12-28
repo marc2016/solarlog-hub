@@ -16,6 +16,12 @@ export function setUnauthorizedHandler(fn: (status: 401 | 503) => void): void {
   onUnauthorized = fn;
 }
 
+async function failure(res: Response, path: string): Promise<ApiError> {
+  const d = ((await res.json().catch(() => null)) ?? {}) as { error?: string; fields?: FieldErrors };
+  if ((res.status === 401 || res.status === 503) && path !== "/api/login") onUnauthorized(res.status);
+  return new ApiError(res.status, d.error ?? `HTTP ${res.status}`, d.fields ?? {});
+}
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -24,13 +30,22 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 204) return undefined as T;
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const d = (data ?? {}) as { error?: string; fields?: FieldErrors };
-    if ((res.status === 401 || res.status === 503) && path !== "/api/login") onUnauthorized(res.status);
-    throw new ApiError(res.status, d.error ?? `HTTP ${res.status}`, d.fields ?? {});
-  }
-  return data as T;
+  if (!res.ok) throw await failure(res, path);
+  return (await res.json().catch(() => null)) as T;
+}
+
+/** Saves a file under the name the server gives it. A failure throws and saves nothing. */
+export async function download(path: string): Promise<void> {
+  const res = await fetch(path, { credentials: "same-origin" });
+  if (!res.ok) throw await failure(res, path);
+  const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name ? decodeURIComponent(name) : "export.csv";
+  link.click();
+  // Some browsers read the file only after the click has returned.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 // ---- API types (mirror the server responses) ----
@@ -326,12 +341,16 @@ export interface Alert {
 export interface Alerts {
   alerts: Alert[];
   deliveryErrors: { email?: string; pushover?: string };
+  /** Why the last monthly report was not delivered. */
+  reportError: string | null;
 }
 
 export type SmtpSecurity = "starttls" | "tls" | "none";
 export interface Notifications {
   email: {
+    /** Send warnings. */
     enabled: boolean;
+    monthlyReport: boolean;
     host: string;
     port: number;
     security: SmtpSecurity;

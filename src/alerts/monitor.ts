@@ -29,6 +29,8 @@ const FIRST_CHECK_MS = 2 * 60_000;
 const INVERTER_DAYS = 31;
 /** An end that nobody could be told about for so long is no longer news. */
 const KEEP_RESOLVED_DAYS = 7;
+/** Long enough for the monthly report about the previous month. */
+const KEEP_HISTORY_DAYS = 100;
 
 export type AlertKind = "yield" | "peers" | "inverter" | "data";
 
@@ -43,6 +45,15 @@ interface Entry {
   /** Channels that delivered the start, but not yet the end. */
   sent: Channel[];
 }
+/** A warning that has ended. */
+interface Ended {
+  installationId: string;
+  kind: AlertKind;
+  inverter?: string;
+  text: string;
+  since: string;
+  endedAt: string;
+}
 interface Watch {
   /** Last successful import, or the first check when there was none. */
   since: string;
@@ -52,6 +63,9 @@ interface State {
   version: typeof STATE_VERSION;
   alerts: Entry[];
   watched: Record<string, Watch>;
+  history: Ended[];
+  /** Ended warnings are complete from this time on. */
+  historySince: string;
 }
 
 export interface Alert {
@@ -60,6 +74,17 @@ export interface Alert {
   kind: AlertKind;
   text: string;
   since: string;
+}
+
+/** A warning that is or was active, see `AlertMonitor.faults`. */
+export interface Fault {
+  kind: AlertKind;
+  /** Only for `inverter`: which one. */
+  inverter?: string;
+  text: string;
+  since: string;
+  /** null while it is active. */
+  endedAt: string | null;
 }
 
 const RESOLVED: Record<AlertKind, string> = {
@@ -105,9 +130,16 @@ export class AlertMonitor {
   /** A state file that cannot be read is only logged: warnings must never keep the hub from starting. */
   static async open(dataDir: string, options: MonitorOptions): Promise<AlertMonitor> {
     const path = join(dataDir, STATE_FILE);
-    let state: State = { version: STATE_VERSION, alerts: [], watched: {} };
+    const now = (options.now?.() ?? DateTime.now()).toUTC().toISO()!;
+    let state: State = {
+      version: STATE_VERSION,
+      alerts: [],
+      watched: {},
+      history: [],
+      historySince: now,
+    };
     try {
-      state = parseState(JSON.parse(await readFile(path, "utf8")));
+      state = parseState(JSON.parse(await readFile(path, "utf8")), now);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT")
         options.logger.warn(`Cannot read ${path}, starting without known warnings: ${errorMessage(err)}`);
@@ -140,6 +172,31 @@ export class AlertMonitor {
         text,
         since,
       }));
+  }
+
+  /** Since when ended warnings are recorded. */
+  get faultsSince(): DateTime {
+    return DateTime.fromISO(this.state.historySince);
+  }
+
+  /** The warnings of an installation that were active between `start` and `stop`, oldest first. */
+  faults(installationId: string, start: DateTime, stop: DateTime): Fault[] {
+    const active = this.state.alerts.filter((e) => !e.resolvedAt).map((e) => ({ ...e, endedAt: null }));
+    return [...this.state.history, ...active]
+      .filter(
+        (f) =>
+          f.installationId === installationId &&
+          DateTime.fromISO(f.since) < stop &&
+          (f.endedAt === null || DateTime.fromISO(f.endedAt) >= start),
+      )
+      .map(({ kind, inverter, text, since, endedAt }) => ({
+        kind,
+        ...(inverter !== undefined && { inverter }),
+        text,
+        since,
+        endedAt,
+      }))
+      .sort((a, b) => (a.since < b.since ? -1 : 1));
   }
 
   /** Why the last delivery failed, per channel. */
@@ -175,8 +232,28 @@ export class AlertMonitor {
 
   /** Drops what belongs to installations that were removed or no longer warn. */
   private forget(ids: Set<string>): void {
+    for (const e of this.state.alerts) if (!ids.has(e.installationId)) this.remember(e);
     this.state.alerts = this.state.alerts.filter((e) => ids.has(e.installationId));
+    const existing = new Set(this.o.store.installations.map((i) => i.id));
+    const oldest = this.now().minus({ days: KEEP_HISTORY_DAYS });
+    this.state.history = this.state.history.filter(
+      (e) => existing.has(e.installationId) && DateTime.fromISO(e.endedAt) > oldest,
+    );
     for (const id of Object.keys(this.state.watched)) if (!ids.has(id)) delete this.state.watched[id];
+  }
+
+  /** Keeps a warning that ends now. */
+  private remember({ installationId, kind, inverter, text, since, resolvedAt }: Entry): void {
+    if (resolvedAt) return; // ended before
+    const endedAt = this.now().toUTC().toISO()!;
+    this.state.history.push({
+      installationId,
+      kind,
+      ...(inverter !== undefined && { inverter }),
+      text,
+      since,
+      endedAt,
+    });
   }
 
   private async judge(installation: Installation): Promise<void> {
@@ -277,8 +354,10 @@ export class AlertMonitor {
     const key = entryKey(id);
     const entry = this.state.alerts.find((e) => entryKey(e) === key);
     const now = this.now().toUTC().toISO()!;
-    if (verdict === null) this.state.alerts = this.state.alerts.filter((e) => e !== entry);
-    else if (verdict.state === "problem") {
+    if (verdict === null) {
+      if (entry) this.remember(entry);
+      this.state.alerts = this.state.alerts.filter((e) => e !== entry);
+    } else if (verdict.state === "problem") {
       const log = this.o.logger.child({ installation: installation.name });
       if (!entry) {
         this.state.alerts.push({ ...id, text: verdict.text, since: now, sent: [] });
@@ -292,6 +371,7 @@ export class AlertMonitor {
         entry.since = now;
       }
     } else if (verdict.state === "ok" && entry && !entry.resolvedAt) {
+      this.remember(entry);
       entry.resolvedAt = now;
       this.o.logger.child({ installation: installation.name }).info({ kind }, "Warning ended");
     }
@@ -357,15 +437,23 @@ function compose(started: Entry[], ended: Entry[], names: Map<string, string>): 
   };
 }
 
-function parseState(raw: unknown): State {
-  const isEntry = (e: unknown): e is Entry =>
+/** Files from before the history lack it; it then starts `now`. */
+function parseState(raw: unknown, now: string): State {
+  const isWarning = (e: unknown): e is Record<string, unknown> =>
     isObject(e) &&
     ["installationId", "kind", "text", "since"].every((k) => typeof e[k] === "string") &&
     Object.hasOwn(RESOLVED, e.kind as string) &&
-    (e.kind !== "inverter" || typeof e.inverter === "string") &&
-    Array.isArray(e.sent);
+    (e.kind !== "inverter" || typeof e.inverter === "string");
   if (!isObject(raw) || raw.version !== STATE_VERSION || !Array.isArray(raw.alerts) || !isObject(raw.watched))
     throw new Error("unexpected content");
-  if (!raw.alerts.every(isEntry)) throw new Error("unexpected warning entry");
-  return raw as unknown as State;
+  if (!raw.alerts.every((e) => isWarning(e) && Array.isArray(e.sent)))
+    throw new Error("unexpected warning entry");
+  const { history = [], historySince = now } = raw;
+  if (
+    !Array.isArray(history) ||
+    !history.every((e) => isWarning(e) && typeof e.endedAt === "string") ||
+    typeof historySince !== "string"
+  )
+    throw new Error("unexpected history");
+  return { ...raw, history, historySince } as unknown as State;
 }

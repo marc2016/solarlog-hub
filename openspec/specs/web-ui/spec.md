@@ -161,11 +161,15 @@ The installation page SHALL show the comparison as a chart and a table when the 
 - **THEN** its page shows no comparison
 
 ### Requirement: Warnings page
-The UI SHALL have a page with the current warnings and the settings of e-mail and Pushover. Each channel SHALL have a button that sends a test message with the values in the form. A failed delivery SHALL be shown there.
+The UI SHALL have a page with the current warnings and the settings of e-mail and Pushover. Each channel SHALL have a button that sends a test message with the values in the form. The monthly report SHALL have its own switch below e-mail and a button that sends the last report with the values in the form. A failed delivery SHALL be shown there.
 
 #### Scenario: Test before saving
 - **WHEN** the user enters a token and a user key and sends a test message
 - **THEN** the result is shown and nothing is stored
+
+#### Scenario: Only the report
+- **WHEN** the user switches on only the monthly report
+- **THEN** the fields for the mail server and the recipients appear
 
 ### Requirement: Warnings next to the plants
 The installation page SHALL show the current warnings of its installation. Without warnings, nothing SHALL be shown there. The overview SHALL NOT list warnings, so that it starts with the plants.
@@ -362,6 +366,17 @@ A link for all installations SHALL first show the total power and today's yield 
 #### Scenario: Expired link
 - **WHEN** somebody opens an expired link
 - **THEN** the page says "Dieser Link ist nicht gültig"
+
+### Requirement: Download of yields
+The installation page SHALL offer users of every role to download the yields as CSV, with a choice of daily, monthly or yearly values and of all years or one with data. Without stored yields it SHALL say so instead. A failed download SHALL show the error and SHALL save no file.
+
+#### Scenario: Daily values of a year
+- **WHEN** the user chooses "Tageswerte" and "2025" and clicks "CSV herunterladen"
+- **THEN** the browser saves the file with the daily values of 2025
+
+#### Scenario: Database not reachable
+- **WHEN** the query fails
+- **THEN** the page shows the message and no file is saved
 
 ### Requirement: Sums in the overview
 With at least two own installations, the overview SHALL show above them the sum of their current power, and of their yield for today, the current month and the current year. Below each yield it SHALL show the revenue when at least one installation has a feed-in tariff, and SHALL say how many installations it covers when these are not all. It SHALL name installations without values of today and those that could not be read.

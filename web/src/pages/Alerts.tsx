@@ -35,7 +35,8 @@ export function Alerts() {
       <div>
         <h1>Warnungen</h1>
         <div className="sub muted">
-          Der Hub prüft jede Stunde den Ertrag, die Wechselrichter und ob neue Daten ankommen.
+          Der Hub prüft jede Stunde den Ertrag, die Wechselrichter und ob neue Daten ankommen. Auf Wunsch
+          schickt er am Monatsanfang einen Bericht.
         </div>
       </div>
       {current.error && <Notice kind="error">Warnungen konnten nicht geladen werden: {current.error}</Notice>}
@@ -43,6 +44,9 @@ export function Alerts() {
       <AlertList alerts={current.data?.alerts ?? []} />
       {failed?.email && <Notice kind="error">Letzter Versand fehlgeschlagen. {failed.email}</Notice>}
       {failed?.pushover && <Notice kind="error">Letzter Versand fehlgeschlagen. {failed.pushover}</Notice>}
+      {current.data?.reportError && (
+        <Notice kind="error">Monatsbericht nicht verschickt. {current.data.reportError}</Notice>
+      )}
       {error && <Notice kind="error">Einstellungen konnten nicht geladen werden: {error}</Notice>}
       {settings && (
         <NotificationForm
@@ -71,6 +75,7 @@ function NotificationForm(props: {
   const { email: e, pushover: p } = props.settings;
   const [email, setEmail] = useState({
     enabled: e?.enabled ?? false,
+    monthlyReport: e?.monthlyReport ?? false,
     host: e?.host ?? "",
     port: String(e?.port ?? PORTS.starttls),
     security: e?.security ?? ("starttls" as SmtpSecurity),
@@ -79,6 +84,7 @@ function NotificationForm(props: {
     from: e?.from ?? "",
     to: e?.to.join(", ") ?? "",
   });
+  const usesEmail = email.enabled || email.monthlyReport;
   const [pushover, setPushover] = useState({
     enabled: p?.enabled ?? false,
     token: secret(p?.tokenSet),
@@ -107,7 +113,7 @@ function NotificationForm(props: {
       props.onSaved(
         await api<Notifications>("PUT", "/api/notifications", {
           // A channel that was never set up stays that way.
-          ...((e || email.enabled) && { email: emailPayload() }),
+          ...((e || usesEmail) && { email: emailPayload() }),
           ...((p || pushover.enabled) && { pushover: pushoverPayload() }),
         }),
       );
@@ -167,7 +173,19 @@ function NotificationForm(props: {
           />
           Warnungen per E-Mail schicken
         </label>
-        {email.enabled && (
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={email.monthlyReport}
+            onChange={(ev) => setEmail((s) => ({ ...s, monthlyReport: ev.target.checked }))}
+          />
+          Monatsbericht per E-Mail schicken
+        </label>
+        <p className="muted">
+          Der Bericht kommt am 1. des Monats ab 8 Uhr und nennt für jede eigene Anlage Ertrag, Vergleich mit
+          dem Vorjahr, Erlös und Störungen.
+        </p>
+        {usesEmail && (
           <>
             {text("to", "Empfänger", "Mehrere Adressen mit Komma trennen")}
             {text("from", "Absender", "Meist die Adresse des Postfachs, über das verschickt wird")}
@@ -209,7 +227,20 @@ function NotificationForm(props: {
                 />
               </Field>
             </div>
-            <TestButton channel="email" settings={emailPayload} onErrors={setErrors} />
+            <TestButton
+              label="Testnachricht senden"
+              send={() => testChannel("email", emailPayload())}
+              onErrors={setErrors}
+            />
+            {email.monthlyReport && (
+              <TestButton
+                label="Letzten Monatsbericht senden"
+                send={() =>
+                  api<TestResult>("POST", "/api/notifications/report", { settings: emailPayload() })
+                }
+                onErrors={setErrors}
+              />
+            )}
           </>
         )}
       </fieldset>
@@ -234,7 +265,11 @@ function NotificationForm(props: {
             </p>
             {pushoverSecret("userKey", "Benutzerschlüssel (User Key)", p?.userKeySet)}
             {pushoverSecret("token", "Token der Anwendung (API Token)", p?.tokenSet)}
-            <TestButton channel="pushover" settings={pushoverPayload} onErrors={setErrors} />
+            <TestButton
+              label="Testnachricht senden"
+              send={() => testChannel("pushover", pushoverPayload())}
+              onErrors={setErrors}
+            />
           </>
         )}
       </fieldset>
@@ -247,9 +282,12 @@ function NotificationForm(props: {
   );
 }
 
+const testChannel = (channel: "email" | "pushover", settings: object) =>
+  api<TestResult>("POST", "/api/notifications/test", { channel, settings });
+
 function TestButton(props: {
-  channel: "email" | "pushover";
-  settings: () => object;
+  label: string;
+  send: () => Promise<TestResult>;
   onErrors: (errors: FieldErrors) => void;
 }) {
   const [testing, setTesting] = useState(false);
@@ -259,8 +297,7 @@ function TestButton(props: {
     setResult(null);
     props.onErrors({});
     try {
-      const body = { channel: props.channel, settings: props.settings() };
-      setResult(await api<TestResult>("POST", "/api/notifications/test", body));
+      setResult(await props.send());
     } catch (err) {
       if (err instanceof ApiError) props.onErrors(err.fields);
       setResult({ ok: false, error: (err as Error).message });
@@ -271,7 +308,7 @@ function TestButton(props: {
   return (
     <div>
       <button type="button" className="btn" onClick={() => void test()} disabled={testing}>
-        <PlugIcon /> {testing ? "Sendet …" : "Testnachricht senden"}
+        <PlugIcon /> {testing ? "Sendet …" : props.label}
       </button>
       {result && (
         <div className="test-result">
