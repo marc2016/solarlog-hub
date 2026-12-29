@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { Writable } from "node:stream";
 import { Client, FTPError } from "basic-ftp";
-import { SourceFileError, type Source } from "./types.ts";
+import { SourceFileError, type Source, type SourceFile } from "./types.ts";
 
 export interface FtpSettings {
   host: string;
@@ -52,8 +52,14 @@ export class FtpSource implements Source {
   }
 
   async list(): Promise<string[]> {
+    return (await this.listFiles()).map((f) => f.name);
+  }
+
+  async listFiles(): Promise<SourceFile[]> {
     const entries = await this.client.list(this.directory);
-    return entries.filter((e) => e.isFile).map((e) => posix.basename(e.name));
+    return entries
+      .filter((e) => e.isFile)
+      .map((e) => ({ name: posix.basename(e.name), size: e.size, modifiedAt: e.modifiedAt ?? null }));
   }
 
   async read(name: string): Promise<string> {

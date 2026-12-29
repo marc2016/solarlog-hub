@@ -7,9 +7,7 @@ import { liveDatabase, type LiveData } from "../../live.ts";
 import type { ReferenceData } from "../../reference.ts";
 import { computeRevenue } from "../../revenue.ts";
 import { computeTotals } from "../../totals.ts";
-
-/** RFC 8187 does not allow these, but encodeURIComponent keeps them. */
-const percent = (c: string) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`;
+import { attachment } from "../attachment.ts";
 
 type Req = { Params: { id: string }; Querystring: Record<string, string | undefined> };
 
@@ -113,10 +111,9 @@ export function registerLiveRoutes(
     if (!ctx) return reply;
     try {
       const csv = yieldsCsv(await live.allInverterYields(ctx.database, ctx.system), period, year, ctx.plant);
-      const name = encodeURIComponent(exportFileName(ctx.system, period, year)).replace(/['()*]/g, percent);
       return await reply
         .type("text/csv; charset=utf-8")
-        .header("content-disposition", `attachment; filename*=UTF-8''${name}`)
+        .header("content-disposition", attachment(exportFileName(ctx.system, period, year)))
         .send(csv);
     } catch (err) {
       return upstream(reply, err);

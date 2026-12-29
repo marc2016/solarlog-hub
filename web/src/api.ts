@@ -162,6 +162,15 @@ export interface Installation {
   warning?: string;
 }
 
+/** A file the Solar-Log saved for itself (see src/backups.ts). */
+export interface Backup {
+  name: string;
+  kind: "data" | "config";
+  size: number;
+  /** yyyy-MM-dd */
+  date: string | null;
+}
+
 /** A public link (see src/shares.ts). */
 export interface Share {
   id: string;
