@@ -97,6 +97,7 @@ export class FakeApi {
   };
   comparison: Record<string, unknown> = {};
   coverage: Record<string, unknown> = {};
+  plantInfo: Record<string, unknown> = {};
   backups: Record<string, unknown[]> = {};
   weather: Record<string, unknown> = {};
   forecast: Record<string, unknown> = {};
@@ -286,7 +287,7 @@ export class FakeApi {
     }
     if (path === "/api/places") return { places: this.places };
     if (path === "/api/places/region") return { region: this.region };
-    const m = /^\/api\/installations\/([^/]+)(?:\/(\w+))?$/.exec(path);
+    const m = /^\/api\/installations\/([^/]+)(?:\/([\w-]+))?$/.exec(path);
     if (!m) return undefined;
     const [, id, sub] = m as unknown as [string, string, string | undefined];
     const inst = this.installations.find((i) => i.id === id);
@@ -323,6 +324,8 @@ export class FakeApi {
         return { comparison: this.comparison[id] ?? null };
       case "coverage":
         return this.coverage[id] ?? NO_COVERAGE;
+      case "plant-info":
+        return { info: this.plantInfo[id] ?? null };
       case "backups":
         return this.backups[id] ?? [];
       case "weather":

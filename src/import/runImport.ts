@@ -2,8 +2,10 @@ import { DateTime } from "luxon";
 import type { DatabaseConfig, Installation, SourceConfig } from "../config/schema.ts";
 import { getDriver } from "../database/registry.ts";
 import type { Logger } from "../log.ts";
+import { parseBaseVars } from "../parse/baseVars.ts";
 import { DataCollection } from "../parse/collect.ts";
 import { localDay } from "../parse/time.ts";
+import { type PlantInfo, plantInfoFromBaseVars } from "../plantInfo.ts";
 import { selectFiles } from "../source/select.ts";
 import type { Source } from "../source/types.ts";
 import { abortableSleep, ImportError } from "./abort.ts";
@@ -24,6 +26,8 @@ export interface ImportOptions {
   flushEveryFiles?: number;
   retry?: RetryOptions;
   openSource?: (source: SourceConfig) => Promise<Source>;
+  /** Gets what the source says about the plant. */
+  onPlantInfo?: (info: PlantInfo) => void;
   /** Aborts waits between retries (used on shutdown). */
   signal?: AbortSignal;
 }
@@ -79,7 +83,9 @@ async function importFiles(
     ? opts.openSource(installation.source)
     : openImportSource(installation.source, { logger, signal: opts.signal }));
   try {
-    const collection = DataCollection.fromBaseVars(await readBaseVars(source), zone, lastRecord);
+    const baseVars = await readBaseVars(source);
+    const collection = DataCollection.fromBaseVars(baseVars, zone, lastRecord);
+    opts.onPlantInfo?.(plantInfoFromBaseVars(parseBaseVars(baseVars)));
     logger.debug(`${collection.inverters.length} inverters in base_vars.js`);
 
     const names = await source.list([

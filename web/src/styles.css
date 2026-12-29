@@ -1323,3 +1323,12 @@ details summary {
 .export-form > p {
   margin: 0;
 }
+.plant-info-offer {
+  margin-top: 1rem;
+}
+.plant-info-offer p {
+  margin: 0 0 0.5rem;
+}
+.plant-info-inverters {
+  margin-top: 1rem;
+}

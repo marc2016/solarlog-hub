@@ -21,6 +21,7 @@ import { HistorySection } from "../components/HistorySection.tsx";
 import { RevenueSection } from "../components/RevenueSection.tsx";
 import { ForecastSection } from "../components/ForecastSection.tsx";
 import { CurrentSection, InverterSection, PowerSection, YieldSection } from "../components/PlantValues.tsx";
+import { PlantInfoSection } from "../components/PlantInfoSection.tsx";
 import { ShareButton } from "../components/ShareButton.tsx";
 import { StringSection } from "../components/StringSection.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
@@ -214,6 +215,7 @@ export function InstallationDetail() {
           />
         </Suspense>
       )}
+      <PlantInfoSection installation={inst} dataVersion={dataVersion} onSaved={setInst} />
       {inst.plant?.feedInTariff !== undefined && <RevenueSection id={id} dataVersion={dataVersion} />}
       {hasForecast && <ForecastSection forecast={forecast.data ?? null} error={forecast.error} />}
       <PowerSection
