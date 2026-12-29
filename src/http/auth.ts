@@ -119,9 +119,9 @@ const isUnder = (path: string, prefix: string) => path === prefix || path.starts
 /** Routes for public links. They need no session and check the token of the link themselves. */
 export const PUBLIC_PREFIX = "/api/public";
 /** Only for users with write access, even to read. */
-const WRITERS_ONLY = ["/api/users", "/api/shares"];
+const WRITERS_ONLY = ["/api/users", "/api/shares", "/api/installations/:id/backups"];
 
-/** Readers may read everything but the users and the public links, and log out. */
+/** Readers may read everything but the users, the public links and the backups, and log out. */
 function mayRequest(account: Account, method: string, route: string): boolean {
   if (account.role === "write") return true;
   if (route === "/api/logout") return true;

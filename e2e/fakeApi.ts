@@ -97,6 +97,7 @@ export class FakeApi {
   };
   comparison: Record<string, unknown> = {};
   coverage: Record<string, unknown> = {};
+  backups: Record<string, unknown[]> = {};
   weather: Record<string, unknown> = {};
   forecast: Record<string, unknown> = {};
   alerts: {
@@ -322,6 +323,8 @@ export class FakeApi {
         return { comparison: this.comparison[id] ?? null };
       case "coverage":
         return this.coverage[id] ?? NO_COVERAGE;
+      case "backups":
+        return this.backups[id] ?? [];
       case "weather":
         return { weather: this.weather[id] ?? null };
       case "forecast":

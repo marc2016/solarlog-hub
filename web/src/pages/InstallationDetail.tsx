@@ -13,6 +13,7 @@ import {
 import { AlertList } from "../components/AlertList.tsx";
 import { Notice } from "../components/Field.tsx";
 import { BackIcon, RefreshIcon } from "../components/Icons.tsx";
+import { BackupSection } from "../components/BackupSection.tsx";
 import { ComparisonSection } from "../components/ComparisonSection.tsx";
 import { CoverageSection } from "../components/CoverageSection.tsx";
 import { ExportSection } from "../components/ExportSection.tsx";
@@ -227,6 +228,8 @@ export function InstallationDetail() {
       {inst.plant?.peakPower !== undefined && <ComparisonSection id={id} dataVersion={dataVersion} />}
       <ExportSection key={`export-${id}`} base={base} dataVersion={dataVersion} />
       <CoverageSection id={id} dataVersion={dataVersion} status={st} onStarted={setStatus} />
+
+      {canWrite && inst.source.type !== "http" && <BackupSection key={`backups-${id}`} base={base} />}
 
       {lv && <InverterSection live={lv} />}
     </div>
