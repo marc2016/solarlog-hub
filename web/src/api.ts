@@ -93,6 +93,28 @@ export interface Plant {
   roofs?: Roof[];
 }
 
+/** What the Solar-Log knows about a plant (see src/plantInfo.ts). */
+export interface PlantInfo {
+  peakPower: number | null;
+  describedPower: number | null;
+  modules: string | null;
+  moduleCount: number | null;
+  moduleCountEstimated: boolean;
+  moduleWatts: number | null;
+  inverterText: string | null;
+  orientation: string | null;
+  commissioning: string | null;
+  commissionedOn: string | null;
+  site: string | null;
+  logger: string | null;
+  inverters: {
+    name: string;
+    type: string | null;
+    power: number | null;
+    strings: { name: string; power: number | null }[];
+  }[];
+}
+
 export interface WeatherNames {
   measurement?: string;
   system?: string;

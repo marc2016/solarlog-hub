@@ -53,6 +53,10 @@ meist mit 20 cm je Bildpunkt. Für Bremen, Schleswig-Holstein und Orte außerhal
 [OpenStreetMap](https://www.openstreetmap.org/copyright). Die Bilder lädt dein Browser direkt von diesen Diensten. Die Suche
 und die Frage nach dem Bundesland schickt der Hub an [Nominatim](https://nominatim.org/), den Suchdienst von OpenStreetMap.
 
+**Anlagendaten aus dem Solar-Log:** Der Hub liest bei jedem Import mit, was im Solar-Log über die Anlage steht:
+Leistung, Modultyp, Anzahl der Module, Wechselrichter mit Strings, Ausrichtung und Inbetriebnahme. Fehlt die Anzahl
+der Module, schätzt er sie aus Leistung und Modultyp. Leistung und Inbetriebnahme übernimmst du mit einem Klick.
+
 Der **Datenbestand** zeigt, seit wann Daten gespeichert sind und welche Tage fehlen. Nächte zählen nicht als Lücke.
 **Lücken nachladen** liest die Dateien der Tage mit Lücken noch einmal, sofern sie noch auf dem FTP-Server liegen.
 Alle Anlagen im Vergleich stehen unter **Datenbestand** in der Übersicht.

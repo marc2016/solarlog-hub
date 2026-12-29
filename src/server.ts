@@ -11,6 +11,7 @@ import { registerDatabaseRoutes } from "./http/routes/databases.ts";
 import { registerInstallationRoutes } from "./http/routes/installations.ts";
 import { registerLiveRoutes } from "./http/routes/live.ts";
 import { registerPlaceRoutes } from "./http/routes/places.ts";
+import { registerPlantInfoRoutes } from "./http/routes/plantInfo.ts";
 import { registerShareRoutes } from "./http/routes/shares.ts";
 import { registerStatusRoutes } from "./http/routes/status.ts";
 import { registerWeatherRoutes } from "./http/routes/weather.ts";
@@ -20,6 +21,7 @@ import { Scheduler } from "./import/scheduler.ts";
 import { LiveData } from "./live.ts";
 import type { Logger } from "./log.ts";
 import { Places } from "./places.ts";
+import { PlantInfos } from "./plantInfo.ts";
 import { ReferenceData } from "./reference.ts";
 import { MonthlyReporter } from "./report/reporter.ts";
 import { ShareStore } from "./shares.ts";
@@ -52,12 +54,18 @@ export async function startServer(
     logger.warn("ADMIN_PASSWORD is not set: the web UI and API are locked. Imports keep running.");
 
   const live = new LiveData(env.timezone);
+  const plantInfos = new PlantInfos();
   /** Runs an import or a refill; the UI shows the new data at once. */
   const andShow =
     <T>(run: (i: Installation, d: DatabaseConfig[], opts: ImportOptions) => Promise<T>) =>
     async (installation: Installation, databases: DatabaseConfig[], log: Logger, signal: AbortSignal) => {
       try {
-        return await run(installation, databases, { zone: env.timezone, logger: log, signal });
+        return await run(installation, databases, {
+          zone: env.timezone,
+          logger: log,
+          signal,
+          onPlantInfo: (info) => plantInfos.set(installation.id, info),
+        });
       } finally {
         live.invalidate(installation.name);
       }
@@ -95,6 +103,7 @@ export async function startServer(
         registerDatabaseRoutes(a, { store });
         registerStatusRoutes(a, scheduler);
         registerLiveRoutes(a, store, live, reference);
+        registerPlantInfoRoutes(a, store, plantInfos);
         registerShareRoutes(a, { store, shares, live, timezone: env.timezone });
         registerWeatherRoutes(a, { store, live, weather, recorder });
         registerPlaceRoutes(a, new Places());
