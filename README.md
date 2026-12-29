@@ -62,6 +62,10 @@ für Abrechnung oder Steuer. Excel und LibreOffice öffnen sie mit deutschen Ein
 der Ertrag leer, und Monate und Jahre nennen die Zahl der gespeicherten Tage. Der Erlös rechnet für alle Jahre mit der
 heute eingetragenen Vergütung.
 
+**Sicherungen des Solar-Log:** Lädt das Solar-Log auch Sicherungen auf den FTP-Server (`backup_….dat`, `config_….dat`),
+stehen sie auf der Anlagenseite zum Herunterladen. Gesucht wird im Verzeichnis der Anlage. Nur Benutzer mit Schreibrecht
+sehen sie, denn eine gesicherte Konfiguration kann Zugangsdaten enthalten.
+
 **Schnellsuche:** Die Lupe oben auf jeder Seite, die Taste `/` oder Strg+K öffnet die Suche. Ein paar Buchstaben des
 Namens und Enter führen zur Anlage.
 

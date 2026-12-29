@@ -19,6 +19,12 @@ export function formatEnergy(wh: number): string {
   return `${nf(kwh >= 100 ? 0 : 1).format(kwh)} kWh`;
 }
 
+/** Bytes -> "20,1 KB" */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${nf(0).format(bytes)} Byte`;
+  return bytes < 1_000_000 ? `${nf(1).format(bytes / 1000)} KB` : `${nf(1).format(bytes / 1_000_000)} MB`;
+}
+
 export function formatNumber(n: number, digits = 0): string {
   return nf(digits).format(n);
 }

@@ -7,6 +7,7 @@ import type { ConfigStore } from "./config/store.ts";
 import type { Env } from "./env.ts";
 import { buildApp, type AppState } from "./http/app.ts";
 import { registerAlertRoutes } from "./http/routes/alerts.ts";
+import { registerBackupRoutes } from "./http/routes/backups.ts";
 import { registerDatabaseRoutes } from "./http/routes/databases.ts";
 import { registerInstallationRoutes } from "./http/routes/installations.ts";
 import { registerLiveRoutes } from "./http/routes/live.ts";
@@ -94,6 +95,7 @@ export async function startServer(
         registerInstallationRoutes(a, { store });
         registerDatabaseRoutes(a, { store });
         registerStatusRoutes(a, scheduler);
+        registerBackupRoutes(a, { store, timezone: env.timezone, logger });
         registerLiveRoutes(a, store, live, reference);
         registerShareRoutes(a, { store, shares, live, timezone: env.timezone });
         registerWeatherRoutes(a, { store, live, weather, recorder });

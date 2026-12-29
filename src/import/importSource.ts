@@ -30,6 +30,8 @@ export interface ImportSourceOptions {
   logger: Logger;
   signal?: AbortSignal;
   sleep?: (ms: number) => Promise<void>;
+  /** How often to try while the server is full (default 5). */
+  tries?: number;
 }
 
 /**
@@ -38,7 +40,7 @@ export interface ImportSourceOptions {
  */
 export async function openImportSource(config: SourceConfig, opts: ImportSourceOptions): Promise<Source> {
   if (config.type !== "ftp") return openSource(config);
-  const { logger, signal } = opts;
+  const { logger, signal, tries = TRIES } = opts;
   const sleep = opts.sleep ?? ((ms: number) => abortableSleep(ms, signal));
 
   const key = await orAborted(serverKey(config.host, config.port), signal);
@@ -49,11 +51,12 @@ export async function openImportSource(config: SourceConfig, opts: ImportSourceO
         const source = await openSource(config);
         return {
           list: (ranges) => source.list(ranges),
+          ...(source.listFiles && { listFiles: () => source.listFiles!() }),
           read: (name) => source.read(name),
           close: () => source.close().finally(release),
         };
       } catch (err) {
-        if (attempt >= TRIES || !isServerFull(err)) throw err;
+        if (attempt >= tries || !isServerFull(err)) throw err;
         logger.warn(
           { err: String(err) },
           `The FTP server has too many connections (attempt ${attempt}), retrying in ${RETRY_MS / 1000} s`,

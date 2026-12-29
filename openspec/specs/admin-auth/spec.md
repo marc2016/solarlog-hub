@@ -73,7 +73,7 @@ Requests that change state (`POST`, `PUT`, `DELETE` under `/api`) SHALL be rejec
 - **THEN** the response is `403` and nothing is deleted
 
 ### Requirement: Roles
-Every user SHALL have the role `read` or `write`; `admin` SHALL have `write`. A user with `read` SHALL be able to read everything except the users and the public links and to log out. Every other request of that user SHALL be answered with `403` and SHALL change nothing. A changed role SHALL apply from the next request on. `GET /api/session` SHALL report the name and role of the user.
+Every user SHALL have the role `read` or `write`; `admin` SHALL have `write`. A user with `read` SHALL be able to read everything except the users, the public links and the backups of a Solar-Log, and to log out. Every other request of that user SHALL be answered with `403` and SHALL change nothing. A changed role SHALL apply from the next request on. `GET /api/session` SHALL report the name and role of the user.
 
 #### Scenario: Reader changes a plant
 - **WHEN** a user with `read` sends `PUT /api/installations/1`
@@ -89,6 +89,10 @@ Every user SHALL have the role `read` or `write`; `admin` SHALL have `write`. A 
 
 #### Scenario: Reader asks for the public links
 - **WHEN** a user with `read` calls `GET /api/shares`
+- **THEN** the response is `403`
+
+#### Scenario: Reader and backups
+- **WHEN** a user with `read` calls `GET /api/installations/1/backups`
 - **THEN** the response is `403`
 
 ### Requirement: User management

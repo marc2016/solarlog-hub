@@ -4,6 +4,14 @@ export interface DayRange {
   to: string;
 }
 
+export interface SourceFile {
+  name: string;
+  /** In bytes. */
+  size: number;
+  /** Null when the server does not tell it. */
+  modifiedAt: Date | null;
+}
+
 /** Where an installation's Solar-Log export files are read from. */
 export interface Source {
   /**
@@ -11,6 +19,8 @@ export interface Source {
    * looks for minute files only within `ranges`.
    */
   list(ranges?: DayRange[]): Promise<string[]>;
+  /** Like `list`, with details. Missing for sources without a directory listing. */
+  listFiles?(): Promise<SourceFile[]>;
   /** Reads one file as ISO-8859-1 text. Rejects with SourceFileError if it cannot be read. */
   read(name: string): Promise<string>;
   close(): Promise<void>;
